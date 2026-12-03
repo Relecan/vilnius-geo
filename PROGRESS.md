@@ -13,9 +13,9 @@ Read this first on any restart. Continue from the first unfinished phase.
 - [x] Phase 7 — Evaluation
 - [x] Phase 8 — Five failures
 - [x] Phase 9 — Streamlit app (boots headless, inference verified)
-- [x] Phase 10 — GitHub pushed + README done; DEPLOY pending (human step B)
-- [x] Phase 11 — Slides + PDF (clean; placeholders [SURNAME], [APP URL], QR pending)
-- [~] Phase 12 — Final checks: all pass except deploy/surname/QR (need human B+C)
+- [x] Phase 10 — GitHub pushed, deployed, README done
+- [x] Phase 11 — Slides + PDF (surname Žvinys, app URL, QR filled; verified clean)
+- [x] Phase 12 — Final checks: ALL PASS. App live (HTTP 303), QR byte-verified.
 
 ## Decisions
 - Python 3.11.15 via uv venv. Device chosen at runtime (cuda→mps→cpu).
