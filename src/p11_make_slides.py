@@ -104,15 +104,24 @@ def main():
 
     prs = Presentation(str(TEMPLATE))
 
-    # 0: delete "Read me"
-    delete_slide(prs, 0)
-    # now: 0 Cover, 1 Models, 2 Results, 3 Demo
+    # Template order: 0 ReadMe, 1 Cover, 2 Models, 3 Results, 4 Demo.
+    # Add the Problem slide FIRST (while all 5 parts exist) so it gets a unique
+    # part name (slide6.xml); then delete ReadMe. Avoids a slide-part collision.
+    content_layout = prs.slide_layouts[2]
+    problem = prs.slides.add_slide(content_layout)       # appended at the end
+    models_tmpl = prs.slides[2]                           # for badge styling copy
+
+    delete_slide(prs, 0)                                 # remove "Read me"
+    # now: 0 Cover, 1 Models, 2 Results, 3 Demo, 4 Problem
     cover, models, results, demo = (prs.slides[0], prs.slides[1],
                                     prs.slides[2], prs.slides[3])
 
     # ---- Slide: The project (Cover) -------------------------------------
-    find(cover, "Text 1").text_frame.paragraphs[0].runs[0].text = \
+    title_sh = find(cover, "Text 1")
+    title_sh.text_frame.paragraphs[0].runs[0].text = \
         "Kur čia? Guessing the Vilnius district from a street photo"
+    for r in title_sh.text_frame.paragraphs[0].runs:
+        r.font.size = Pt(26)  # fit to two lines without overlapping the sentence
     # second "Text 1" is the sentence placeholder
     sent = [sh for sh in cover.shapes if sh.name == "Text 1"][1]
     sent.text_frame.paragraphs[0].runs[0].text = \
@@ -132,9 +141,7 @@ def main():
         et = find(cover, "Example input")
         delete_shape(et)  # photo replaces the "what goes in" words
 
-    # ---- Slide: The Problem (new, from Content layout) ------------------
-    content_layout = prs.slide_layouts[2]
-    problem = prs.slides.add_slide(content_layout)
+    # ---- Slide: The Problem (created earlier from Content layout) -------
     _title = None
     for ph in problem.placeholders:
         _title = ph
@@ -143,7 +150,7 @@ def main():
         _title.text = "The Problem"
     # copy number badge + its number from Models, set to "2"
     for nm in ("Number badge", "Slide number in the badge"):
-        src = find(models, nm)
+        src = find(models_tmpl, nm)
         new_el = copy.deepcopy(src._element)
         problem.shapes._spTree.append(new_el)
     # set the copied number to 2
@@ -209,7 +216,8 @@ def main():
               [f"Measured as: top-1 accuracy on {n_test} test photos",
                f"Worth it? {worth}"])
     set_lines(find(results, "What the failures have in common"),
-              ["What the five failures have in common: " + failures["common_thread"]])
+              ["What the five share: nothing in the frame separates the true "
+               "district from the one the model picked."])
     # replace the placeholder card with a real table
     ph = find(results, "Five failures table")
     left, top, width, height = ph.left, ph.top, ph.width, ph.height
@@ -218,11 +226,10 @@ def main():
 
     # ---- Slide: Live demonstration -------------------------------------
     delete_shape(find(demo, "Tip: delete this line"))
-    find(demo, "Link to the app").text_frame.paragraphs[0].runs[0].text = APP_URL
-    find(demo, "Link to the code").text_frame.paragraphs[0].runs[0].text = \
-        f"Code: {GITHUB_URL}"
-    find(demo, "What the audience should do").text_frame.paragraphs[0].runs[0].text = \
-        "Try it: take a photo out of the window — we're in Naujamiestis."
+    set_lines(find(demo, "Link to the app"), [APP_URL])
+    set_lines(find(demo, "Link to the code"), [f"Code: {GITHUB_URL}"])
+    set_lines(find(demo, "What the audience should do"),
+              ["Try it: take a photo out of the window — we're in Naujamiestis."])
     qr = C.DOCS / "qr.png"
     if qr.exists():
         qarea = find(demo, "QR code area")
@@ -280,9 +287,18 @@ def add_failures_table(slide, failures, left, top, width, height):
         "winter_weather": "snow/overcast", "night_dark": "dark/blur",
         "uninformative": "plain frame", "confident_error": "confident miss",
     }
+    short_why = {
+        "soviet_lookalike": "Identical panel-block facades in both districts.",
+        "border": "Plaza looks like the Old Town across the river.",
+        "winter_weather": "Washed-out wide road, no historic detail.",
+        "night_dark": "Near-black night frame, only headlights.",
+        "uninformative": "Tunnel interior — no street or skyline.",
+        "confident_error": "No distinguishing cue in the frame.",
+    }
     for i, f in enumerate(failures, 1):
         vals = [cat_label.get(f["category"], f["category"]),
-                f["predicted"], f["correct"], f["reason"]]
+                f["predicted"], f["correct"],
+                short_why.get(f["category"], f["reason"][:50])]
         for j, v in enumerate(vals):
             cell = tbl.cell(i, j)
             cell.text = str(v)
