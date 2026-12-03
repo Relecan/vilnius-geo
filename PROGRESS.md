@@ -13,9 +13,9 @@ Read this first on any restart. Continue from the first unfinished phase.
 - [x] Phase 7 — Evaluation
 - [x] Phase 8 — Five failures
 - [x] Phase 9 — Streamlit app (boots headless, inference verified)
-- [ ] Phase 10 — GitHub, deploy, README (README done; repo+deploy pending)
-- [ ] Phase 11 — Slides + PDF
-- [ ] Phase 12 — Final checks (Definition of Done)
+- [x] Phase 10 — GitHub pushed + README done; DEPLOY pending (human step B)
+- [x] Phase 11 — Slides + PDF (clean; placeholders [SURNAME], [APP URL], QR pending)
+- [~] Phase 12 — Final checks: all pass except deploy/surname/QR (need human B+C)
 
 ## Decisions
 - Python 3.11.15 via uv venv. Device chosen at runtime (cuda→mps→cpu).
@@ -24,11 +24,19 @@ Read this first on any restart. Continue from the first unfinished phase.
 - GitHub already authenticated (account arminas553). LibreOffice present → no human step A/D.
 - requirements-train.txt and requirements.txt pinned to installed versions (torch 2.15.0 / tv 0.29.2).
 
-## Human-only steps outstanding
-- C. Surname for slide 1 (+ confirm group name "Kur čia") — needed at Phase 11.
-- B. Streamlit deploy click — needed at Phase 10.
+## Human-only steps outstanding (ASKED user now)
+- C. Surname for slide 1 (+ confirm group name "Kur čia"). ASKED.
+- B. Streamlit deploy click → paste app URL back. ASKED. GitHub repo live:
+    https://github.com/arminas553/vilnius-geo
 - E. Submission by 7 Dec 23:00 (Arminas).
 - F. Demo day 10 Dec.
+
+## When user replies (to finish autonomously)
+1. Put surname in src/p11_make_slides.py SURNAME; put URL in APP_URL (p11) + README
+   (make_readme.py APP_URL) + streamlit_app GITHUB_URL already set.
+2. Generate QR: qrcode -> docs/qr.png from the app URL.
+3. Re-run src/make_readme.py and src/p11_make_slides.py; re-verify PDF pages; decode QR.
+4. Commit + push. Final message to Arminas.
 
 ## Phase 0 — Environment — DONE
 - Tools present: uv 0.9.29, git, gh 2.96.0 (logged in), brew 7.0.10, LibreOffice 26.2.
