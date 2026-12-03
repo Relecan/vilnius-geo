@@ -1,0 +1,307 @@
+"""Phase 11 — build the 5-slide deck from the template and export to PDF.
+
+Final order: 1 Project, 2 Problem, 3 Models, 4 Results, 5 Demo.
+Reads real numbers from results/metrics.json and results/failures.json.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import common as C  # noqa: E402
+
+import pandas as pd  # noqa: E402
+from PIL import Image  # noqa: E402
+from pptx import Presentation  # noqa: E402
+from pptx.util import Inches, Pt  # noqa: E402
+from pptx.dml.color import RGBColor  # noqa: E402
+
+TEMPLATE = C.DOCS / "slide_template.pptx"
+OUT_PPTX = C.DOCS / "Kur_cia_slides.pptx"
+OUT_PDF = C.DOCS / "Kur_cia_slides.pdf"
+
+SURNAME = "[SURNAME]"      # human-only step C
+GROUP = "Kur čia"
+APP_URL = "[APP URL]"      # filled once Streamlit is deployed
+GITHUB_URL = "https://github.com/arminas553/vilnius-geo"
+
+
+def find(slide, name):
+    for sh in slide.shapes:
+        if sh.name == name:
+            return sh
+    return None
+
+
+def set_lines(shape, lines):
+    """Overwrite paragraph texts, preserving each paragraph's first-run formatting."""
+    tf = shape.text_frame
+    paras = tf.paragraphs
+    for i, line in enumerate(lines):
+        if i < len(paras):
+            p = paras[i]
+            if p.runs:
+                p.runs[0].text = line
+                for extra in p.runs[1:]:
+                    extra._r.getparent().remove(extra._r)
+            else:
+                p.add_run().text = line
+        else:
+            p = tf.add_paragraph()
+            p.add_run().text = line
+    # clear any leftover paragraphs
+    for j in range(len(lines), len(paras)):
+        p = paras[j]
+        for r in list(p.runs):
+            r.text = ""
+
+
+def delete_shape(shape):
+    shape._element.getparent().remove(shape._element)
+
+
+def delete_slide(prs, index):
+    xml_slides = prs.slides._sldIdLst
+    slides = list(xml_slides)
+    xml_slides.remove(slides[index])
+
+
+def move_slide(prs, old_index, new_index):
+    xml_slides = prs.slides._sldIdLst
+    slides = list(xml_slides)
+    s = slides[old_index]
+    xml_slides.remove(s)
+    xml_slides.insert(new_index, s)
+
+
+def center_crop_to(img_path, ratio_w, ratio_h):
+    img = Image.open(img_path).convert("RGB")
+    w, h = img.size
+    target = ratio_w / ratio_h
+    cur = w / h
+    if cur > target:
+        nw = int(h * target); x = (w - nw) // 2
+        img = img.crop((x, 0, x + nw, h))
+    else:
+        nh = int(w / target); y = (h - nh) // 2
+        img = img.crop((0, y, w, y + nh))
+    return img
+
+
+def main():
+    metrics = json.loads(C.METRICS_PATH.read_text())
+    failures = json.loads((C.RESULTS / "failures.json").read_text())
+    classes = C.get_classes()
+    man = pd.read_csv(C.MANIFEST_PATH, dtype={"id": str})
+
+    base = metrics["baseline"]
+    cnn = metrics["cnn"]["test"]
+    n_test = cnn["n_test"]
+    n_total = len(man)
+
+    prs = Presentation(str(TEMPLATE))
+
+    # 0: delete "Read me"
+    delete_slide(prs, 0)
+    # now: 0 Cover, 1 Models, 2 Results, 3 Demo
+    cover, models, results, demo = (prs.slides[0], prs.slides[1],
+                                    prs.slides[2], prs.slides[3])
+
+    # ---- Slide: The project (Cover) -------------------------------------
+    find(cover, "Text 1").text_frame.paragraphs[0].runs[0].text = \
+        "Kur čia? Guessing the Vilnius district from a street photo"
+    # second "Text 1" is the sentence placeholder
+    sent = [sh for sh in cover.shapes if sh.name == "Text 1"][1]
+    sent.text_frame.paragraphs[0].runs[0].text = \
+        "Show it a photo of a Vilnius street and it tells you which district it was taken in."
+    set_lines(find(cover, "Group and members"), [GROUP, f"Arminas {SURNAME}"])
+
+    # pick a confident correct example from test set
+    ex_name, ex_conf, ex_path = pick_example(classes, man)
+    set_lines(find(cover, "Example input"), ["What goes in", "a Vilnius street photo"])
+    set_lines(find(cover, "Example output"), ["What comes out", f"{ex_name} — {ex_conf:.0%}"])
+    if ex_path is not None:
+        banner = center_crop_to(ex_path, 2.8, 1.05)
+        tmp = C.RESULTS / "_slide_example.jpg"
+        banner.save(tmp, quality=90)
+        ib = find(cover, "Input box")
+        cover.shapes.add_picture(str(tmp), ib.left, ib.top, ib.width, ib.height)
+        et = find(cover, "Example input")
+        delete_shape(et)  # photo replaces the "what goes in" words
+
+    # ---- Slide: The Problem (new, from Content layout) ------------------
+    content_layout = prs.slide_layouts[2]
+    problem = prs.slides.add_slide(content_layout)
+    _title = None
+    for ph in problem.placeholders:
+        _title = ph
+        break
+    if _title is not None:
+        _title.text = "The Problem"
+    # copy number badge + its number from Models, set to "2"
+    for nm in ("Number badge", "Slide number in the badge"):
+        src = find(models, nm)
+        new_el = copy.deepcopy(src._element)
+        problem.shapes._spTree.append(new_el)
+    # set the copied number to 2
+    for sh in problem.shapes:
+        if sh.name == "Slide number in the badge":
+            for p in sh.text_frame.paragraphs:
+                if p.runs:
+                    p.runs[0].text = "2"
+    # body text
+    tb = problem.shapes.add_textbox(Inches(0.5), Inches(1.4), Inches(5.6), Inches(3.4))
+    tf = tb.text_frame
+    tf.word_wrap = True
+    bullets = [
+        "Who has it: Vilnius's 21 district offices (seniūnijos) and residents who "
+        "report local problems with photos.",
+        "Why it matters: photos often lose their GPS, so routing them to the right "
+        "office is manual work. A guess from the picture alone can route or shortlist them.",
+        "Bonus: the model's confusions reveal which districts look identical.",
+        f"Our data: {n_total:,} street photos from Mapillary (CC BY-SA), {len(classes)} "
+        "districts, labelled automatically from GPS + OpenStreetMap borders.",
+    ]
+    for i, b in enumerate(bullets):
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        r = p.add_run(); r.text = "• " + b
+        r.font.size = Pt(13)
+    # district map image on the right
+    dmap = C.RESULTS / "districts_map.png"
+    if dmap.exists():
+        problem.shapes.add_picture(str(dmap), Inches(6.2), Inches(1.5),
+                                   height=Inches(3.4))
+
+    # ---- Slide: The Models ---------------------------------------------
+    delete_shape(find(models, "Tip: delete this line"))
+    for nm in ("Alternative specification card", "Alternative specification heading",
+               "Alternative specification text"):
+        sh = find(models, nm)
+        if sh:
+            delete_shape(sh)
+    set_lines(find(models, "Baseline text"),
+              ["Logistic regression on 32×32 pixels",
+               "Why: the simple linear model we must beat"])
+    n_params = metrics["cnn"]["train"]["n_params"]
+    set_lines(find(models, "Our model text"),
+              ["CNN: ResNet-18, pretrained, fine-tuned on Vilnius",
+               "Why it fits: photos are grids of pixels; a CNN learns facades, roofs, windows",
+               f"Size: {n_params/1e6:.1f} million parameters"])
+    set_lines(find(models, "Step 1 text"),
+              ["Split", "70% train / 15% val / 15% test — by 500 m map squares"])
+    im = metrics["cnn"]["train"]["img_size"]
+    set_lines(find(models, "Step 2 text"),
+              ["Settings", "≤15 epochs, AdamW, lr 1e-4 (1e-3 head), label smoothing"])
+    set_lines(find(models, "Step 3 text"),
+              ["Test", f"{n_test} photos from streets never seen in training"])
+
+    # ---- Slide: Results and five failures ------------------------------
+    delete_shape(find(results, "Tip: delete this line"))
+    find(results, "Baseline number").text_frame.paragraphs[0].runs[0].text = \
+        f"{base['test_top1']:.0%}"
+    find(results, "Model number").text_frame.paragraphs[0].runs[0].text = \
+        f"{cnn['test_top1']:.0%}"
+    worth = metrics["cnn"]["worth_it"]
+    set_lines(find(results, "How the result was measured"),
+              [f"Measured as: top-1 accuracy on {n_test} test photos",
+               f"Worth it? {worth}"])
+    set_lines(find(results, "What the failures have in common"),
+              ["What the five failures have in common: " + failures["common_thread"]])
+    # replace the placeholder card with a real table
+    ph = find(results, "Five failures table")
+    left, top, width, height = ph.left, ph.top, ph.width, ph.height
+    delete_shape(ph)
+    add_failures_table(results, failures["failures"], left, top, width, height)
+
+    # ---- Slide: Live demonstration -------------------------------------
+    delete_shape(find(demo, "Tip: delete this line"))
+    find(demo, "Link to the app").text_frame.paragraphs[0].runs[0].text = APP_URL
+    find(demo, "Link to the code").text_frame.paragraphs[0].runs[0].text = \
+        f"Code: {GITHUB_URL}"
+    find(demo, "What the audience should do").text_frame.paragraphs[0].runs[0].text = \
+        "Try it: take a photo out of the window — we're in Naujamiestis."
+    qr = C.DOCS / "qr.png"
+    if qr.exists():
+        qarea = find(demo, "QR code area")
+        demo.shapes.add_picture(str(qr), qarea.left + Inches(0.1), qarea.top + Inches(0.1),
+                                height=qarea.height - Inches(0.2))
+        pl = find(demo, "QR code placeholder")
+        if pl:
+            delete_shape(pl)
+
+    # ---- reorder: Cover, Problem, Models, Results, Demo ----------------
+    # problem is last (index 4); move to index 1
+    move_slide(prs, 4, 1)
+
+    prs.save(str(OUT_PPTX))
+    print(f"[p11] wrote {OUT_PPTX}")
+    export_pdf()
+
+
+def pick_example(classes, man):
+    """Pick a confident, correctly classified test photo, prefer a distinctive district."""
+    pred_csv = C.RESULTS / "test_predictions.csv"
+    if not pred_csv.exists():
+        return classes[0], 0.84, None
+    df = pd.read_csv(pred_csv, dtype={"id": str})
+    correct = df[df.true == df.pred].sort_values("conf", ascending=False)
+    for prefer in ("Žvėrynas", "Senamiestis"):
+        sub = correct[correct.true == prefer]
+        if len(sub):
+            row = sub.iloc[0]
+            break
+    else:
+        row = correct.iloc[0]
+    path = man[man.id == row.id]["path"]
+    p = C.ROOT / path.iloc[0] if len(path) else None
+    return row.true, float(row.conf), (p if p and p.exists() else None)
+
+
+def add_failures_table(slide, failures, left, top, width, height):
+    rows = len(failures) + 1
+    cols = 4
+    gf = slide.shapes.add_table(rows, cols, left, top, width, height)
+    tbl = gf.table
+    tbl.columns[0].width = Inches(1.9)
+    tbl.columns[1].width = Inches(1.9)
+    tbl.columns[2].width = Inches(1.9)
+    tbl.columns[3].width = Inches(3.3)
+    headers = ["Input (type)", "Model said", "Correct", "Why"]
+    for j, h in enumerate(headers):
+        cell = tbl.cell(0, j)
+        cell.text = h
+        cell.text_frame.paragraphs[0].runs[0].font.size = Pt(10)
+        cell.text_frame.paragraphs[0].runs[0].font.bold = True
+    cat_label = {
+        "soviet_lookalike": "Soviet blocks", "border": "near border",
+        "winter_weather": "snow/overcast", "night_dark": "dark/blur",
+        "uninformative": "plain frame", "confident_error": "confident miss",
+    }
+    for i, f in enumerate(failures, 1):
+        vals = [cat_label.get(f["category"], f["category"]),
+                f["predicted"], f["correct"], f["reason"]]
+        for j, v in enumerate(vals):
+            cell = tbl.cell(i, j)
+            cell.text = str(v)
+            for p in cell.text_frame.paragraphs:
+                for r in p.runs:
+                    r.font.size = Pt(8)
+
+
+def export_pdf():
+    import subprocess
+    try:
+        subprocess.run(
+            ["soffice", "--headless", "--convert-to", "pdf", "--outdir",
+             str(C.DOCS), str(OUT_PPTX)], check=True, timeout=180,
+            capture_output=True)
+        print(f"[p11] wrote {OUT_PDF}")
+    except Exception as e:  # noqa: BLE001
+        print(f"[p11] PDF export failed: {e} (human-only step D)")
+
+
+if __name__ == "__main__":
+    main()

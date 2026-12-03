@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+data/images/
+data/raw/
+*.parquet
+.streamlit/secrets.toml
+.claude/settings.local.json
+.claude/settings.json
+cache/
+results/_*.png
