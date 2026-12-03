@@ -7,13 +7,13 @@ Read this first on any restart. Continue from the first unfinished phase.
 - [x] Phase 1 — District boundaries
 - [x] Phase 2 — Mapillary coverage (go/no-go) — GO
 - [x] Phase 3 — Selection & split
-- [ ] Phase 4 — Download
-- [ ] Phase 5 — Baseline (logistic regression)
-- [ ] Phase 6 — CNN (ResNet-18)
-- [ ] Phase 7 — Evaluation
-- [ ] Phase 8 — Five failures
-- [ ] Phase 9 — Streamlit app
-- [ ] Phase 10 — GitHub, deploy, README
+- [x] Phase 4 — Download
+- [x] Phase 5 — Baseline (logistic regression)
+- [x] Phase 6 — CNN (ResNet-18)
+- [x] Phase 7 — Evaluation
+- [x] Phase 8 — Five failures
+- [x] Phase 9 — Streamlit app (boots headless, inference verified)
+- [ ] Phase 10 — GitHub, deploy, README (README done; repo+deploy pending)
 - [ ] Phase 11 — Slides + PDF
 - [ ] Phase 12 — Final checks (Definition of Done)
 
@@ -55,7 +55,28 @@ Read this first on any restart. Continue from the first unfinished phase.
 - Final: 630 train / 135 val / 135 test per class = 7,200 rows. All classes ≥60 test.
 - data/manifest.csv, results/split_map.png (contiguous blocks, verified).
 
+## Phases 4–9 — DONE
+- Phase 4: 7,192 images downloaded (7 dark + 1 fail dropped). Spot-checked: valid street photos.
+- Phase 5 baseline (logreg 32x32): test top1=0.324, top3=0.600, macroF1=0.321 (chance/majority 0.125).
+- Phase 6 CNN (ResNet-18, 11,180,616 params, 224px, MPS): early-stopped ep8, best val top1=0.568.
+  ~80s (frozen) / ~120s (full) per epoch. Model 43MB.
+- Phase 7 CNN test: top1=0.475, top3=0.755, macroF1=0.459. CNN beats baseline (48% vs 32%).
+- HONEST LOOK-ALIKE FINDING (opposite of hypothesis): Soviet panel-block districts are the
+  BEST classified (Pašilaičiai 0.74, Fabijoniškės 0.71, Žirmūnai 0.61); historic central
+  districts blur (Senamiestis 0.13, Šnipiškės 0.23, Žvėrynas 0.33). Top confused pair:
+  Naujamiestis↔Žvėrynas (49). Reported honestly in README/slides.
+- Phase 8: 5 diverse confident failures (soviet daytime look-alike, border, overcast, night,
+  tunnel) with Grad-CAM; reasons written from viewing each image.
+- Phase 9: streamlit_app.py boots headless (HTTP 200), inference + rotated-JPEG + geojson OK.
+- Samples: 24 (3/class) + labels.csv. README.md generated with real numbers.
+
+## Headline numbers (for final message)
+- Baseline 32% vs CNN 48% top-1; CNN 76% top-3.
+- Top look-alike pair: Naujamiestis ↔ Žvėrynas.
+
 ## Problems / notes
+- sklearn 1.9 removed LogisticRegression(multi_class=) — removed arg.
+- Look-alike result contradicts the Soviet-blur hypothesis; reporting the real result.
 - Public Overpass endpoint intermittently 406/at-capacity. OSM (osmnx) path is primary and works.
 - Autonomy: install has bypassPermissions DISABLED; switched defaultMode to "auto" and advised
   user to Shift+Tab to "auto mode on".

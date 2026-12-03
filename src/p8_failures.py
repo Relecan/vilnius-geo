@@ -36,7 +36,7 @@ def categorise(row, stats, adj):
     cats = []
     if row.true in SOVIET and row.pred in SOVIET:
         cats.append("soviet_lookalike")
-    if {row.true, row.pred} in adj:
+    if frozenset({row.true, row.pred}) in adj:
         cats.append("border")
     if stats["bright"] < 60:
         cats.append("night_dark")
@@ -71,7 +71,6 @@ def main():
             if dsel.geometry.iloc[i].touches(dsel.geometry.iloc[j]) or \
                dsel.geometry.iloc[i].intersection(dsel.geometry.iloc[j]).length > 0:
                 adj.add(frozenset({dsel["short"].iloc[i], dsel["short"].iloc[j]}))
-    adj = {set(fs) for fs in adj}
 
     wanted = ["soviet_lookalike", "border", "winter_weather", "night_dark", "uninformative"]
     chosen, used_ids = {}, set()

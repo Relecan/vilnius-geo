@@ -1,0 +1,59 @@
+{
+  "baseline": {
+    "model": "LogisticRegression(32x32 RGB pixels)",
+    "C": 0.01,
+    "test_top1": 0.32407407407407407,
+    "test_top3": 0.6,
+    "macro_f1": 0.3212114453287591,
+    "per_class_acc": {
+      "Senamiestis": 0.21481481481481482,
+      "Naujamiestis": 0.2222222222222222,
+      "Žvėrynas": 0.14074074074074075,
+      "Šnipiškės": 0.3333333333333333,
+      "Antakalnis": 0.4962962962962963,
+      "Žirmūnai": 0.22962962962962963,
+      "Fabijoniškės": 0.45925925925925926,
+      "Pašilaičiai": 0.4962962962962963
+    },
+    "n_params": 24584,
+    "majority_class": "Senamiestis",
+    "majority_acc": 0.125,
+    "random_chance": 0.125,
+    "n_test": 1080
+  },
+  "cnn": {
+    "train": {
+      "arch": "resnet18_pretrained",
+      "n_params": 11180616,
+      "img_size": 224,
+      "batch": 32,
+      "stage1_epochs": 2,
+      "stage2_epochs_max": 13,
+      "lr_head": 0.001,
+      "lr_full": 0.0001,
+      "weight_decay": 0.0001,
+      "label_smoothing": 0.1,
+      "scheduler": "cosine",
+      "patience": 4,
+      "best_val_top1": 0.5677179962894249,
+      "class_weights_used": false
+    },
+    "test": {
+      "test_top1": 0.475,
+      "test_top3": 0.7546296296296297,
+      "macro_f1": 0.45925183826416544,
+      "per_class_acc": {
+        "Senamiestis": 0.13333333333333333,
+        "Naujamiestis": 0.5185185185185185,
+        "Žvėrynas": 0.32592592592592595,
+        "Šnipiškės": 0.22962962962962963,
+        "Antakalnis": 0.5333333333333333,
+        "Žirmūnai": 0.6074074074074074,
+        "Fabijoniškės": 0.7111111111111111,
+        "Pašilaičiai": 0.7407407407407407
+      },
+      "n_test": 1080
+    },
+    "worth_it": "Yes: 48% vs 32% top-1, and 75% of photos have the right district in the top 3."
+  }
+}

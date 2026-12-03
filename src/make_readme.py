@@ -64,6 +64,16 @@ def main():
         for r in lookalikes.itertuples())
     top_pair = f"{lookalikes.iloc[0].district_a} ↔ {lookalikes.iloc[0].district_b}"
 
+    pca = cnn_te["per_class_acc"]
+    best3 = sorted(pca, key=pca.get, reverse=True)[:3]
+    worst3 = sorted(pca, key=pca.get)[:3]
+    finding = (
+        "**The finding is the opposite of what we guessed.** We expected the Soviet-era "
+        "mass-housing districts to blur together. In fact the panel-block districts are "
+        f"the *best* classified — {', '.join(f'{c} {pca[c]:.0%}' for c in best3)} — because "
+        "their uniform blocks are a distinctive signature. It is the historic, adjacent "
+        f"central districts that blur: {', '.join(f'{c} {pca[c]:.0%}' for c in worst3)}.")
+
     train_table = (
         "| Setting | Value |\n|---|---|\n"
         f"| Architecture | ResNet-18, ImageNet-pretrained |\n"
@@ -82,7 +92,7 @@ def main():
         app_url=APP_URL, github=GITHUB_URL, n_total=n_total, K=len(classes),
         classes=", ".join(classes), class_rows=class_rows, res_table=res_table,
         worth=worth, fails_md=fails_md, common=failures["common_thread"],
-        lk_rows=lk_rows, top_pair=top_pair, train_table=train_table,
+        lk_rows=lk_rows, top_pair=top_pair, finding=finding, train_table=train_table,
         base_top1=f"{base['test_top1']:.1%}", cnn_top1=f"{cnn_te['test_top1']:.1%}",
         cnn_top3=f"{cnn_te['test_top3']:.1%}", n_test=cnn_te["n_test"],
         chance=f"{base['random_chance']:.1%}", majority=f"{base['majority_acc']:.1%}",
@@ -117,7 +127,9 @@ right office is manual work. A model that guesses the district from the picture 
 can route such photos automatically, or at least narrow it to three candidates.
 
 **Bonus finding.** The model's confusions measure which parts of Vilnius *look the
-same*. The most-confused pair is **{top_pair}**. See §7.
+same*. The most-confused pair is **{top_pair}** — and, surprisingly, the Soviet-era
+panel-block districts turned out to be the *easiest* to tell apart, not the hardest.
+See §7.
 
 ## 3. The data
 - **Source:** street-level images from **Mapillary** (CC BY-SA 4.0); district borders
@@ -175,6 +187,8 @@ alike. Top 5 most-confused pairs (symmetric):
 | Pair | Confused photos |
 |---|---|
 {lk_rows}
+
+{finding}
 
 ![look-alike map](results/lookalike_map.png)
 
@@ -258,8 +272,11 @@ Take a photo out of the window — we're in Naujamiestis — and the model will 
     imagery under CC BY-SA.
 12. **What would you do with more time?** Add more districts, an "elsewhere" class,
     handheld-only training photos, and seasonal balance.
-13. **Why are Soviet districts confused?** Their mass-produced panel blocks are visually
-    near-identical across districts, so there's no distinguishing cue.
+13. **Which districts confuse the model, and why?** Not the ones we expected. The
+    Soviet-era panel-block districts are the *best* classified — their uniform blocks are
+    a distinctive signature — while the historic, adjacent central districts (Senamiestis,
+    Žvėrynas, Šnipiškės) blur together. Individual panel-block photos can still be mixed
+    up with each other (see failure 1), but as whole districts they are the easiest.
 14. **Is 0.35 a good "not sure" threshold?** It's a simple cut-off below which we show
     three candidates instead of one; it trades confident mistakes for honest hedging.
 15. **How did you prevent overfitting?** Spatial split, heavy augmentation, label

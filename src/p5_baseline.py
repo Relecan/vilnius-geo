@@ -62,7 +62,7 @@ def main():
 
     best, best_C, best_acc = None, None, -1
     for Cval in (0.001, 0.01, 0.1, 1):
-        clf = LogisticRegression(C=Cval, max_iter=2000, multi_class="multinomial")
+        clf = LogisticRegression(C=Cval, max_iter=2000)
         clf.fit(Xtr_s, ytr)
         acc = clf.score(Xva_s, yva)
         print(f"[p5] C={Cval}: val acc={acc:.3f}")
