@@ -3,7 +3,7 @@
 Show it a photo of a Vilnius street and it guesses which district (*seniūnija*) the
 photo was taken in, among 8 districts.
 
-**Live app:** [APP URL — added after Streamlit deploy]  ·  **Code:** https://github.com/arminas553/vilnius-geo
+**Live app:** https://vilnius-geo-97joq4wuqx6s9minpy3laq.streamlit.app  ·  **Code:** https://github.com/arminas553/vilnius-geo
 
 ![example](results/districts_map.png)
 

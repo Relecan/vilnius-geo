@@ -23,9 +23,9 @@ TEMPLATE = C.DOCS / "slide_template.pptx"
 OUT_PPTX = C.DOCS / "Kur_cia_slides.pptx"
 OUT_PDF = C.DOCS / "Kur_cia_slides.pdf"
 
-SURNAME = "[SURNAME]"      # human-only step C
+SURNAME = "Žvinys"
 GROUP = "Kur čia"
-APP_URL = "[APP URL]"      # filled once Streamlit is deployed
+APP_URL = "https://vilnius-geo-97joq4wuqx6s9minpy3laq.streamlit.app"
 GITHUB_URL = "https://github.com/arminas553/vilnius-geo"
 
 
@@ -226,7 +226,10 @@ def main():
 
     # ---- Slide: Live demonstration -------------------------------------
     delete_shape(find(demo, "Tip: delete this line"))
-    set_lines(find(demo, "Link to the app"), [APP_URL])
+    app_sh = find(demo, "Link to the app")
+    set_lines(app_sh, [APP_URL])
+    for r in app_sh.text_frame.paragraphs[0].runs:
+        r.font.size = Pt(18)  # long streamlit URL must fit the card
     set_lines(find(demo, "Link to the code"), [f"Code: {GITHUB_URL}"])
     set_lines(find(demo, "What the audience should do"),
               ["Try it: take a photo out of the window — we're in Naujamiestis."])

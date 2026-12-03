@@ -11,7 +11,7 @@ import common as C  # noqa: E402
 import pandas as pd  # noqa: E402
 
 GITHUB_URL = "https://github.com/arminas553/vilnius-geo"
-APP_URL = "[APP URL — added after Streamlit deploy]"
+APP_URL = "https://vilnius-geo-97joq4wuqx6s9minpy3laq.streamlit.app"
 
 
 def main():
