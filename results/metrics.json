@@ -2,24 +2,24 @@
   "baseline": {
     "model": "LogisticRegression(32x32 RGB pixels)",
     "C": 0.01,
-    "test_top1": 0.32407407407407407,
-    "test_top3": 0.6,
-    "macro_f1": 0.3212114453287591,
+    "test_top1": 0.34305027460920995,
+    "test_top3": 0.6700464723278412,
+    "macro_f1": 0.32493932545463533,
     "per_class_acc": {
-      "Senamiestis": 0.21481481481481482,
-      "Naujamiestis": 0.2222222222222222,
-      "Žvėrynas": 0.14074074074074075,
-      "Šnipiškės": 0.3333333333333333,
-      "Antakalnis": 0.4962962962962963,
-      "Žirmūnai": 0.22962962962962963,
-      "Fabijoniškės": 0.45925925925925926,
-      "Pašilaičiai": 0.4962962962962963
+      "Senamiestis": 0.19142857142857142,
+      "Naujamiestis": 0.3622222222222222,
+      "Žvėrynas": 0.17699115044247787,
+      "Šnipiškės": 0.2727272727272727,
+      "Antakalnis": 0.4859335038363171,
+      "Žirmūnai": 0.22842639593908629,
+      "Fabijoniškės": 0.34057971014492755,
+      "Pašilaičiai": 0.5689655172413793
     },
     "n_params": 24584,
     "majority_class": "Senamiestis",
-    "majority_acc": 0.125,
+    "majority_acc": 0.1478664976763836,
     "random_chance": 0.125,
-    "n_test": 1080
+    "n_test": 2367
   },
   "cnn": {
     "train": {
@@ -40,21 +40,76 @@
       "class_weights_used": true
     },
     "test": {
-      "test_top1": 0.475,
-      "test_top3": 0.7546296296296297,
-      "macro_f1": 0.45925183826416544,
+      "test_top1": 0.5652724968314322,
+      "test_top3": 0.8153781157583438,
+      "macro_f1": 0.5594449871788896,
       "per_class_acc": {
-        "Senamiestis": 0.13333333333333333,
-        "Naujamiestis": 0.5185185185185185,
-        "Žvėrynas": 0.32592592592592595,
-        "Šnipiškės": 0.22962962962962963,
-        "Antakalnis": 0.5333333333333333,
-        "Žirmūnai": 0.6074074074074074,
-        "Fabijoniškės": 0.7111111111111111,
-        "Pašilaičiai": 0.7407407407407407
+        "Senamiestis": 0.3657142857142857,
+        "Naujamiestis": 0.5444444444444444,
+        "Žvėrynas": 0.4336283185840708,
+        "Šnipiškės": 0.5,
+        "Antakalnis": 0.6521739130434783,
+        "Žirmūnai": 0.5329949238578681,
+        "Fabijoniškės": 0.7391304347826086,
+        "Pašilaičiai": 0.8017241379310345
       },
-      "n_test": 1080
+      "n_test": 2367
     },
-    "worth_it": "Yes: 48% vs 32% top-1, and 75% of photos have the right district in the top 3."
+    "worth_it": "Yes: 57% vs 34% top-1, and 82% of photos have the right district in the top 3."
+  },
+  "cnn_cap900": {
+    "test": {
+      "test_top1": 0.45289395859738063,
+      "test_top3": 0.7515842839036755,
+      "macro_f1": 0.4384573394374554,
+      "per_class_acc": {
+        "Senamiestis": 0.1657142857142857,
+        "Naujamiestis": 0.47333333333333333,
+        "Žvėrynas": 0.3215339233038348,
+        "Šnipiškės": 0.23376623376623376,
+        "Antakalnis": 0.4731457800511509,
+        "Žirmūnai": 0.6040609137055838,
+        "Fabijoniškės": 0.7101449275362319,
+        "Pašilaičiai": 0.7298850574712644
+      },
+      "n_test": 2367
+    }
+  },
+  "app_model": "swin_t",
+  "transformer": {
+    "train": {
+      "arch": "swin_t_pretrained",
+      "n_train": 15745,
+      "n_params": 27525506,
+      "img_size": 224,
+      "batch": 32,
+      "stage1_epochs": 2,
+      "stage2_epochs_max": 13,
+      "lr_head": 0.001,
+      "lr_full": 5e-05,
+      "weight_decay": 0.05,
+      "label_smoothing": 0.1,
+      "scheduler": "cosine",
+      "patience": 4,
+      "best_val_top1": 0.6691992986557569,
+      "class_weights_used": true
+    },
+    "test": {
+      "test_top1": 0.5982256020278834,
+      "test_top3": 0.8614279678918462,
+      "macro_f1": 0.5938682206314609,
+      "per_class_acc": {
+        "Senamiestis": 0.4085714285714286,
+        "Naujamiestis": 0.64,
+        "Žvėrynas": 0.5014749262536873,
+        "Šnipiškės": 0.43506493506493504,
+        "Antakalnis": 0.6649616368286445,
+        "Žirmūnai": 0.5329949238578681,
+        "Fabijoniškės": 0.8478260869565217,
+        "Pašilaičiai": 0.764367816091954
+      },
+      "n_test": 2367
+    },
+    "worth_it": "Yes: 60% vs 34% top-1, and 86% of photos have the right district in the top 3."
   }
 }

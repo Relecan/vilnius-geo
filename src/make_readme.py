@@ -33,12 +33,11 @@ def main():
         if s not in counts.columns:
             counts[s] = 0
     counts = counts[["train", "val", "test"]]
-    counts["total"] = counts.sum(1)
+    counts["total"] = counts.sum(axis=1)
     smallest = counts["total"].idxmin()
 
     # per-class table
-    class_rows = "
-".join(
+    class_rows = "\n".join(
         f"| {c} | {int(counts.loc[c,'train'])} | {int(counts.loc[c,'val'])} | "
         f"{int(counts.loc[c,'test'])} | {int(counts.loc[c,'total'])} |"
         for c in classes if c in counts.index)
@@ -46,12 +45,9 @@ def main():
     # results table: every model on the same test photos
     def row(name, te, n_params):
         return (f"| {name} | {te['test_top1']:.1%} | {te['test_top3']:.1%} | "
-                f"{te['macro_f1']:.3f} | {n_params:,} |
-")
-    res_table = ("| Model | Test top-1 | Test top-3 | Macro-F1 | Parameters |
-"
-                 "|---|---|---|---|---|
-" + row("Logistic regression (baseline)", base, base["n_params"]))
+                f"{te['macro_f1']:.3f} | {n_params:,} |\n")
+    res_table = ("| Model | Test top-1 | Test top-3 | Macro-F1 | Parameters |\n"
+                 "|---|---|---|---|---|\n" + row("Logistic regression (baseline)", base, base["n_params"]))
     if "cnn_cap900" in m:
         res_table += row("ResNet-18 CNN, old data (900 photos/district)", m["cnn_cap900"]["test"],
                          cnn["train"]["n_params"])
@@ -72,23 +68,15 @@ def main():
     fail_rows = []
     for f in failures["failures"]:
         fail_rows.append(
-            f"### Failure {f['n']} — {f['category']}
-
-"
-            f"![failure {f['n']}](results/failures/f{f['n']}.png)
-
-"
+            f"### Failure {f['n']} — {f['category']}\n\n"
+            f"![failure {f['n']}](results/failures/f{f['n']}.png)\n\n"
             f"- **Model said:** {f['predicted']} ({f['confidence']:.0%})  ·  "
-            f"**Correct:** {f['correct']}
-"
-            f"- **Why:** {f['reason']}
-")
-    fails_md = "
-".join(fail_rows)
+            f"**Correct:** {f['correct']}\n"
+            f"- **Why:** {f['reason']}\n")
+    fails_md = "\n".join(fail_rows)
 
     lookalikes = pd.read_csv(C.RESULTS / "lookalikes.csv").head(5)
-    lk_rows = "
-".join(
+    lk_rows = "\n".join(
         f"| {r.district_a} ↔ {r.district_b} | {int(r.confused_count)} |"
         for r in lookalikes.itertuples())
     top_pair = f"{lookalikes.iloc[0].district_a} ↔ {lookalikes.iloc[0].district_b}"
@@ -106,31 +94,23 @@ def main():
            "The Soviet-era panel-block districts are not the easiest to recognise, so the "
            "look-alike pattern is mixed; see the pairs above."))
 
-    def setting(key, fmt):
-        return " | ".join(fmt(m[k]["train"]) for k in key)
+    # training settings: one column per deep model
     keys = ["cnn"] + (["transformer"] if tfm else [])
-    train_table = (
-        "| Setting | " + " | ".join(C.ARCH_NAME[a] for a in C.ARCHS if C.METRIC_KEY[a] in keys) + " |
-"
-        "|---|" + "---|" * len(keys) + "
-"
-        f"| Pretrained on | {setting(keys, lambda t: 'ImageNet')} |
-"
-        f"| Image size | {setting(keys, lambda t: str(t['img_size']) + 'px')} |
-"
-        f"| Batch size | {setting(keys, lambda t: str(t['batch']))} |
-"
-        f"| Stage 1 (head only) | {setting(keys, lambda t: f\"{t['stage1_epochs']} epochs, lr {t['lr_head']}\")} |
-"
-        f"| Stage 2 (fine-tune all) | {setting(keys, lambda t: f\"≤{t['stage2_epochs_max']} epochs, lr {t['lr_full']}, weight decay {t['weight_decay']}\")} |
-"
-        f"| Label smoothing / early stopping | {setting(keys, lambda t: f\"{t['label_smoothing']} / patience {t['patience']}\")} |
-"
-        f"| Class weights (imbalance) | {setting(keys, lambda t: 'yes' if t['class_weights_used'] else 'no')} |
-"
-        f"| Best val top-1 | {setting(keys, lambda t: f\"{t['best_val_top1']:.1%}\")} |
-"
-    )
+    settings = [
+        ("Pretrained on", lambda t: "ImageNet"),
+        ("Image size", lambda t: f"{t['img_size']}px"),
+        ("Batch size", lambda t: str(t["batch"])),
+        ("Stage 1 (head only)", lambda t: f"{t['stage1_epochs']} epochs, lr {t['lr_head']}"),
+        ("Stage 2 (fine-tune all)",
+         lambda t: f"≤{t['stage2_epochs_max']} epochs, lr {t['lr_full']}, weight decay {t['weight_decay']}"),
+        ("Label smoothing / early stopping", lambda t: f"{t['label_smoothing']} / patience {t['patience']}"),
+        ("Class weights (imbalance)", lambda t: "yes" if t["class_weights_used"] else "no"),
+        ("Best val top-1", lambda t: f"{t['best_val_top1']:.1%}"),
+    ]
+    names = ["ResNet-18 CNN", "Swin-T transformer"][:len(keys)]
+    train_table = "| Setting | " + " | ".join(names) + " |\n|---|" + "---|" * len(keys) + "\n"
+    for label, fmt in settings:
+        train_table += f"| {label} | " + " | ".join(fmt(m[k]["train"]) for k in keys) + " |\n"
 
     md = README_TEMPLATE.format(
         app_url=APP_URL, github=GITHUB_URL, n_total=n_total, K=len(classes),
@@ -254,7 +234,8 @@ alike. Top 5 most-confused pairs (symmetric):
 - It always picks one of the {K} districts, even for a photo from Kaunas or a forest.
 - Training photos are mostly **car-mounted, summer, daytime** Mapillary frames; phone
   photos in winter or at night are harder.
-- Districts that genuinely look alike (Soviet-era panel blocks) are confused a lot.
+- Neighbouring central districts that genuinely look alike (Senamiestis, Naujamiestis,
+  Žvėrynas) are confused a lot.
 - Mapillary coverage is uneven, which biases which streets the model has seen.
 
 ## 9. How to run it
@@ -300,9 +281,9 @@ trained for ≤15 epochs with AdamW, and tested on {n_test} photos from unseen s
 **Slide 4 — Results and failures (~70 s).** "On the test set the baseline gets
 {base_top1}, the CNN {cnn_top1} and the transformer {tfm_top1} top-1 accuracy. Our app
 uses the {main_name}: {main_top3} of photos have the right district in the top 3.
-Tripling the photos per district also helped. Here are five real failures: Soviet-block look-alikes, a
-near-border photo, snow, blur, and a plain frame. What they share: there is no
-distinguishing cue in the frame."
+Tripling the photos per district also helped. Here are five real failures: two look-alike panel blocks, a central
+avenue shared by two districts, a glare-washed photo, a night frame and a tunnel. What
+they share: there is no distinguishing cue in the frame, yet the model is still confident."
 
 **Slide 5 — Live demo (~30 s).** "Here's the app. Scan the QR code or open the link.
 Take a photo out of the window — we're in Naujamiestis — and the model will guess."

@@ -41,7 +41,7 @@ def categorise(row, stats, adj):
     if stats["bright"] < 60:
         cats.append("night_dark")
     if stats["bright"] > 150 and stats["sat"] < 55:
-        cats.append("winter_weather")
+        cats.append("washed_out")
     if stats["detail"] < 120:
         cats.append("uninformative")
     return cats
@@ -74,7 +74,7 @@ def main():
                dsel.geometry.iloc[i].intersection(dsel.geometry.iloc[j]).length > 0:
                 adj.add(frozenset({dsel["short"].iloc[i], dsel["short"].iloc[j]}))
 
-    wanted = ["soviet_lookalike", "border", "winter_weather", "night_dark", "uninformative"]
+    wanted = ["soviet_lookalike", "border", "washed_out", "night_dark", "uninformative"]
     chosen, used_ids = {}, set()
     cache = {}
     for _, row in errors.iterrows():
@@ -138,7 +138,7 @@ def draft_reason(cat, true, pred):
     return {
         "soviet_lookalike": f"Identical Soviet-era panel blocks: {pred} and {true} share the same facades, so the model cannot tell them apart.",
         "border": f"Photo near the {true}/{pred} border; the streetscape carries over into the neighbouring district.",
-        "winter_weather": f"Snow/overcast washes out colour and texture, hiding the cues that separate {true} from {pred}.",
+        "washed_out": f"Snow, overcast or glare washes out colour and texture, hiding the cues that separate {true} from {pred}.",
         "night_dark": f"Low light / motion blur removes detail, so the model falls back on a generic guess ({pred}).",
         "uninformative": f"Uninformative frame (road, car, wall or trees) with no landmark, so {pred} is as plausible as {true}.",
         "confident_error": f"Confident error: the scene looks more like {pred} than its true {true}.",

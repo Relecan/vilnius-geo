@@ -178,7 +178,7 @@ with tab_camera:
         image = Image.open(cam_img)
 
 if image is not None:
-    st.image(ImageOps.exif_transpose(image), caption="Your photo", use_container_width=True)
+    st.image(ImageOps.exif_transpose(image), caption="Your photo", width="stretch")
     x = preprocess(image, img_size)
     with torch.no_grad():
         probs = torch.softmax(net(x), 1)[0].numpy()
@@ -205,7 +205,7 @@ if image is not None:
     if st.toggle("Show what the model looked at (Grad-CAM)"):
         cam = grad_cam(net, x, int(top1))
         st.image(overlay(image, cam, 320), caption="Grad-CAM heatmap",
-                 use_container_width=True)
+                 width="stretch")
 
 # --------------------------------------------------------------------------- footer
 test_top1 = metrics.get(METRIC_KEY[arch], {}).get("test", {}).get("test_top1")

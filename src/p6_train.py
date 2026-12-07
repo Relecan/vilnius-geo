@@ -49,9 +49,10 @@ class ManifestDS(Dataset):
 def loaders(man, classes, img_size):
     tr = ManifestDS(man, "train", classes, C.train_transforms(img_size))
     va = ManifestDS(man, "val", classes, C.eval_transforms(img_size))
-    kw = dict(num_workers=8, persistent_workers=True, pin_memory=True)
-    return (DataLoader(tr, BATCH, shuffle=True, **kw),
-            DataLoader(va, BATCH, shuffle=False, **kw))
+    # Each worker is a separate Python process with its own copy of PyTorch: keep the
+    # count low or a 16 GB laptop runs out of memory.
+    return (DataLoader(tr, BATCH, shuffle=True, num_workers=4, persistent_workers=True, pin_memory=True),
+            DataLoader(va, BATCH, shuffle=False, num_workers=2, persistent_workers=True, pin_memory=True))
 
 
 def class_weights(man, classes, device):
@@ -144,7 +145,8 @@ def main():
         p.requires_grad = True
     opt = torch.optim.AdamW(model.parameters(), lr=LR_FULL[arch], weight_decay=WEIGHT_DECAY[arch])
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=STAGE2_EPOCHS)
-    best_v1, best_state, bad = -1, None, 0
+    out = C.model_path(arch)
+    best_v1, bad = -1, 0
     for ep in range(STAGE2_EPOCHS):
         t = time.time()
         loss = run_epoch(model, tr_loader, device, opt, crit)
@@ -154,25 +156,20 @@ def main():
         dt = time.time() - t
         print(f"[p6] stage2 ep{ep+1}/{STAGE2_EPOCHS} loss={loss:.3f} val_top1={v1:.3f} "
               f"val_top3={v3:.3f} ({dt:.0f}s)")
-        if v1 > best_v1:
-            best_v1 = v1
-            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-            bad = 0
+        if v1 > best_v1:  # save the best model right away, so a crash never loses it
+            best_v1, bad = v1, 0
+            torch.save({
+                "state_dict": {k: v.half() for k, v in model.state_dict().items()},  # fp16: half the size
+                "classes": classes,
+                "mean": C.IMAGENET_MEAN, "std": C.IMAGENET_STD,
+                "img_size": img_size, "arch": arch,
+            }, out)
+            print(f"[p6] saved best so far -> {out.name} ({out.stat().st_size/1e6:.0f} MB)")
         else:
             bad += 1
             if bad >= PATIENCE:
                 print(f"[p6] early stopping at stage2 ep{ep+1} (best val_top1={best_v1:.3f})")
                 break
-
-    model.load_state_dict(best_state)
-    out = C.model_path(arch)
-    torch.save({
-        "state_dict": {k: v.half() for k, v in model.state_dict().items()},  # fp16: half the file size
-        "classes": classes,
-        "mean": C.IMAGENET_MEAN, "std": C.IMAGENET_STD,
-        "img_size": img_size, "arch": arch,
-    }, out)
-    print(f"[p6] saved {out} ({out.stat().st_size/1e6:.0f} MB)")
 
     m = json.loads(C.METRICS_PATH.read_text(encoding="utf-8")) if C.METRICS_PATH.exists() else {}
     m.setdefault(C.METRIC_KEY[arch], {})["train"] = {
