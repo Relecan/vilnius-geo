@@ -100,4 +100,5 @@ Read this first on any restart. Continue from the first unfinished phase.
 - Look-alike finding unchanged: Soviet-block districts easiest (Fabijoniškės 85%), centre hardest.
 - Problems: first Swin run killed by low RAM (8+8 persistent loader workers) -> 4+2 workers and
   save-on-improvement. Windows needed UTF-8 file reads. PDF export via PowerPoint (no LibreOffice).
-- TODO: new Streamlit app URL -> `python src/finalize.py --app-url <url>` (QR, README, slides).
+- App deployed: https://vilnius-geo-wwec3bxy4xbformhcvrspa.streamlit.app (QR, README, slides updated).
+- Next (before 10 Dec demo): try full-width 224x384 training; val check showed CNN+Swin ensemble + flip only +1.7 pts, so not adopted.

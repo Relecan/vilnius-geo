@@ -26,7 +26,7 @@ OUT_PDF = C.DOCS / "Kur_cia_slides.pdf"
 MEMBERS = ["Arminas Žvinys", "Einaras Vitas", "Evita Ušinskaitė",
            "Gustė Atkočiūnaitė", "Tadas Stanaitis"]
 GROUP = "Kur čia"
-APP_URL = "https://vilnius-geo-97joq4wuqx6s9minpy3laq.streamlit.app"
+APP_URL = "https://vilnius-geo-wwec3bxy4xbformhcvrspa.streamlit.app"
 GITHUB_URL = "https://github.com/Relecan/vilnius-geo"
 
 

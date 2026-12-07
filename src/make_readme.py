@@ -11,7 +11,7 @@ import common as C  # noqa: E402
 import pandas as pd  # noqa: E402
 
 GITHUB_URL = "https://github.com/Relecan/vilnius-geo"
-APP_URL = "https://vilnius-geo-97joq4wuqx6s9minpy3laq.streamlit.app"
+APP_URL = "https://vilnius-geo-wwec3bxy4xbformhcvrspa.streamlit.app"
 
 
 def main():

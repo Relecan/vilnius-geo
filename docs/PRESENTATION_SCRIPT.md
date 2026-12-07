@@ -249,7 +249,7 @@ Keep answers to 1–2 sentences. These are the ones most likely to come up.
 
 - [ ] **Open the app and wake it up 5 minutes before** recording. Free apps go to sleep;
       the first visit takes ~30 seconds to load. Link:
-      `https://vilnius-geo-97joq4wuqx6s9minpy3laq.streamlit.app`
+      `https://vilnius-geo-wwec3bxy4xbformhcvrspa.streamlit.app`
 - [ ] Have **one sample photo ready** to upload for the demo (there's a "🎲 Random test
       photo" button in the app if you want an easy one).
 - [ ] Record the **slides full-screen**; show your slides, not this script. Put this script
