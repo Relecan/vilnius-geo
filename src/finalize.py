@@ -1,9 +1,9 @@
-"""Finalize once human steps B (app URL) and C (surname) are known.
+"""Finalize once the app URL is known.
 
 Usage:
-    python src/finalize.py --surname "Zvinys" --app-url "https://xxx.streamlit.app"
+    python src/finalize.py --app-url "https://xxx.streamlit.app"
 
-Patches SURNAME/APP_URL in the generators, generates docs/qr.png, regenerates
+Patches APP_URL in the generators, generates docs/qr.png, regenerates
 README and slides, re-exports the PDF, and verifies (no brackets, QR decodes).
 """
 from __future__ import annotations
@@ -21,22 +21,20 @@ README_GEN = Path(__file__).resolve().parent / "make_readme.py"
 
 
 def patch(path: Path, pattern: str, replacement: str):
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     new = re.sub(pattern, replacement, text, count=1)
     if new == text:
         print(f"[finalize] WARNING: no change in {path.name} for {pattern!r}")
-    path.write_text(new)
+    path.write_text(new, encoding="utf-8")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--surname", required=True)
     ap.add_argument("--app-url", required=True)
     ap.add_argument("--group", default="Kur čia")
     args = ap.parse_args()
 
     url = args.app_url.strip().rstrip("/")
-    surname = args.surname.strip()
 
     # 1. QR code
     import qrcode
@@ -45,8 +43,7 @@ def main():
     print(f"[finalize] wrote {C.DOCS/'qr.png'}")
 
     # 2. patch generators
-    patch(SLIDES, r'SURNAME = "\[SURNAME\]".*', f'SURNAME = "{surname}"')
-    patch(SLIDES, r'APP_URL = "\[APP URL\]".*', f'APP_URL = "{url}"')
+    patch(SLIDES, r'APP_URL = ".*?"', f'APP_URL = "{url}"')
     patch(SLIDES, r'GROUP = ".*?"', f'GROUP = "{args.group}"')
     patch(README_GEN, r'APP_URL = ".*?"', f'APP_URL = "{url}"')
 

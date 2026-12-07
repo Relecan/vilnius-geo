@@ -11,3 +11,4 @@ data/raw/
 .claude/settings.json
 cache/
 results/_*.png
+models/resnet18_cap900.pt

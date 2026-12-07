@@ -20,11 +20,10 @@ except Exception:  # noqa: BLE001
     pass
 
 ROOT = Path(__file__).resolve().parent
-MODEL_PATH = ROOT / "models" / "resnet18_vilnius.pt"
 GEOJSON_PATH = ROOT / "data" / "districts_app.geojson"
 METRICS_PATH = ROOT / "results" / "metrics.json"
 SAMPLES = ROOT / "samples"
-GITHUB_URL = "https://github.com/arminas553/vilnius-geo"
+GITHUB_URL = "https://github.com/Relecan/vilnius-geo"
 
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
@@ -34,15 +33,23 @@ st.set_page_config(page_title="Kur čia?", page_icon="📍", layout="centered")
 
 
 # --------------------------------------------------------------------------- model
+ARCH_NAME = {"resnet18": "ResNet-18 CNN", "swin_t": "Swin-T transformer"}
+METRIC_KEY = {"resnet18": "cnn", "swin_t": "transformer"}
+
+
 @st.cache_resource
-def load_model():
+def load_model(arch: str):
     import torchvision
 
-    ckpt = torch.load(MODEL_PATH, map_location="cpu", weights_only=False)
-    classes = ckpt["classes"]
-    net = torchvision.models.resnet18(weights=None)
-    net.fc = torch.nn.Linear(net.fc.in_features, len(classes))
-    net.load_state_dict(ckpt["state_dict"])
+    ckpt = torch.load(ROOT / "models" / f"{arch}_vilnius.pt", map_location="cpu", weights_only=False)
+    n = len(ckpt["classes"])
+    if arch == "swin_t":
+        net = torchvision.models.swin_t(weights=None)
+        net.head = torch.nn.Linear(net.head.in_features, n)
+    else:
+        net = torchvision.models.resnet18(weights=None)
+        net.fc = torch.nn.Linear(net.fc.in_features, n)
+    net.load_state_dict({k: v.float() for k, v in ckpt["state_dict"].items()})
     net.eval()
     return net, ckpt
 
@@ -50,14 +57,14 @@ def load_model():
 @st.cache_data
 def load_geojson():
     if GEOJSON_PATH.exists():
-        return json.loads(GEOJSON_PATH.read_text())
+        return json.loads(GEOJSON_PATH.read_text(encoding="utf-8"))
     return None
 
 
 @st.cache_data
 def load_metrics():
     if METRICS_PATH.exists():
-        return json.loads(METRICS_PATH.read_text())
+        return json.loads(METRICS_PATH.read_text(encoding="utf-8"))
     return {}
 
 
@@ -81,8 +88,9 @@ def grad_cam(net, x, class_idx):
     def bwd(m, gi, go):
         grads["v"] = go[0].detach()
 
-    h1 = net.layer4.register_forward_hook(fwd)
-    h2 = net.layer4.register_full_backward_hook(bwd)
+    layer = net.layer4 if hasattr(net, "layer4") else net.permute  # last (B, C, H, W) feature map
+    h1 = layer.register_forward_hook(fwd)
+    h2 = layer.register_full_backward_hook(bwd)
     net.zero_grad()
     out = net(x)
     out[0, class_idx].backward()
@@ -133,14 +141,15 @@ st.title("Kur čia? 📍 Which Vilnius district is this?")
 st.caption("Show it a photo of a Vilnius street and it guesses which district (seniūnija) "
            "it was taken in — among 8 districts it was trained on.")
 
-if not MODEL_PATH.exists():
-    st.error("Model file not found. Train the model first (src/p6_train_cnn.py).")
+metrics = load_metrics()
+arch = metrics.get("app_model", "resnet18")  # the model with the best validation score
+if not (ROOT / "models" / f"{arch}_vilnius.pt").exists():
+    st.error("Model file not found. Train the model first (src/p6_train.py).")
     st.stop()
 
-net, ckpt = load_model()
+net, ckpt = load_model(arch)
 classes = ckpt["classes"]
 img_size = ckpt.get("img_size", 224)
-metrics = load_metrics()
 
 tab_upload, tab_camera = st.tabs(["⬆️ Upload / 🎲 Random", "📷 Camera"])
 image = None
@@ -155,7 +164,7 @@ with tab_upload:
         labels_csv = SAMPLES / "labels.csv"
         if labels_csv.exists():
             import csv
-            rows = list(csv.DictReader(labels_csv.open()))
+            rows = list(csv.DictReader(labels_csv.open(encoding="utf-8")))
             pick = random.choice(rows)
             image = Image.open(SAMPLES / pick["file"])
             true_label = pick["district"]
@@ -199,8 +208,8 @@ if image is not None:
                  use_container_width=True)
 
 # --------------------------------------------------------------------------- footer
-test_top1 = metrics.get("cnn", {}).get("test", {}).get("test_top1")
-foot = "ResNet-18 fine-tuned on Vilnius."
+test_top1 = metrics.get(METRIC_KEY[arch], {}).get("test", {}).get("test_top1")
+foot = f"{ARCH_NAME[arch]} fine-tuned on Vilnius."
 if test_top1:
     foot += f" Test top-1 accuracy: {test_top1:.0%}."
 st.divider()

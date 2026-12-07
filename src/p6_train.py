@@ -1,6 +1,11 @@
-"""Phase 6 — main model: ResNet-18 pretrained, fine-tuned on Vilnius districts."""
+"""Phase 6 — fine-tune a pretrained model on Vilnius districts.
+
+    python src/p6_train.py --arch resnet18   # the CNN
+    python src/p6_train.py --arch swin_t     # the transformer (Swin-Tiny)
+"""
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -21,6 +26,9 @@ STAGE1_EPOCHS = 2
 STAGE2_EPOCHS = 13
 PATIENCE = 4
 EPOCH_BUDGET_S = 8 * 60
+# Stage-2 learning rate / weight decay. Transformers like a smaller lr and more decay.
+LR_FULL = {"resnet18": 1e-4, "swin_t": 5e-5}
+WEIGHT_DECAY = {"resnet18": 1e-4, "swin_t": 0.05}
 
 
 class ManifestDS(Dataset):
@@ -41,9 +49,9 @@ class ManifestDS(Dataset):
 def loaders(man, classes, img_size):
     tr = ManifestDS(man, "train", classes, C.train_transforms(img_size))
     va = ManifestDS(man, "val", classes, C.eval_transforms(img_size))
-    nw = 4
-    return (DataLoader(tr, BATCH, shuffle=True, num_workers=nw, drop_last=False),
-            DataLoader(va, BATCH, shuffle=False, num_workers=nw))
+    kw = dict(num_workers=8, persistent_workers=True, pin_memory=True)
+    return (DataLoader(tr, BATCH, shuffle=True, **kw),
+            DataLoader(va, BATCH, shuffle=False, **kw))
 
 
 def class_weights(man, classes, device):
@@ -55,13 +63,19 @@ def class_weights(man, classes, device):
     return torch.tensor(w, dtype=torch.float32, device=device)
 
 
+def autocast(device):
+    """bfloat16 mixed precision on an NVIDIA GPU: ~2x faster, same accuracy."""
+    return torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda")
+
+
 @torch.no_grad()
 def evaluate(model, loader, device):
     model.eval()
     correct = top3 = total = 0
     for x, y in loader:
         x, y = x.to(device), y.to(device)
-        out = model(x)
+        with autocast(device):
+            out = model(x)
         total += y.size(0)
         correct += (out.argmax(1) == y).sum().item()
         k = min(3, out.size(1))
@@ -76,8 +90,8 @@ def run_epoch(model, loader, device, opt, crit):
     for x, y in loader:
         x, y = x.to(device), y.to(device)
         opt.zero_grad()
-        out = model(x)
-        loss = crit(out, y)
+        with autocast(device):
+            loss = crit(model(x), y)
         loss.backward()
         opt.step()
         loss_sum += loss.item() * y.size(0); tot += y.size(0)
@@ -85,6 +99,9 @@ def run_epoch(model, loader, device, opt, crit):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--arch", default="resnet18", choices=C.ARCHS)
+    arch = ap.parse_args().arch
     C.set_seed()
     device = C.get_device()
     classes = C.get_classes()
@@ -93,9 +110,9 @@ def main():
     img_size = C.IMG_SIZE
 
     tr_loader, va_loader = loaders(man, classes, img_size)
-    model = C.build_model(K, pretrained=True).to(device)
+    model = C.build_model(K, arch, pretrained=True).to(device)
     n_params = C.count_params(model)
-    print(f"[p6] ResNet-18, K={K}, params={n_params:,}")
+    print(f"[p6] {arch}, K={K}, params={n_params:,}, train={len(tr_loader.dataset)}")
 
     cw = class_weights(man, classes, device)
     crit = nn.CrossEntropyLoss(weight=cw, label_smoothing=0.1)
@@ -104,9 +121,10 @@ def main():
     # Stage 1: freeze backbone, train head only
     for p in model.parameters():
         p.requires_grad = False
-    for p in model.fc.parameters():
+    head = C.head_of(model)
+    for p in head.parameters():
         p.requires_grad = True
-    opt = torch.optim.AdamW(model.fc.parameters(), lr=1e-3)
+    opt = torch.optim.AdamW(head.parameters(), lr=1e-3)
     for ep in range(STAGE1_EPOCHS):
         t = time.time()
         loss = run_epoch(model, tr_loader, device, opt, crit)
@@ -124,7 +142,7 @@ def main():
     # Stage 2: unfreeze all, cosine decay, early stopping on val top1
     for p in model.parameters():
         p.requires_grad = True
-    opt = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-4)
+    opt = torch.optim.AdamW(model.parameters(), lr=LR_FULL[arch], weight_decay=WEIGHT_DECAY[arch])
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=STAGE2_EPOCHS)
     best_v1, best_state, bad = -1, None, 0
     for ep in range(STAGE2_EPOCHS):
@@ -147,28 +165,29 @@ def main():
                 break
 
     model.load_state_dict(best_state)
+    out = C.model_path(arch)
     torch.save({
-        "state_dict": model.state_dict(),
+        "state_dict": {k: v.half() for k, v in model.state_dict().items()},  # fp16: half the file size
         "classes": classes,
         "mean": C.IMAGENET_MEAN, "std": C.IMAGENET_STD,
-        "img_size": img_size, "arch": "resnet18",
-    }, C.MODEL_PATH)
-    print(f"[p6] saved {C.MODEL_PATH}")
+        "img_size": img_size, "arch": arch,
+    }, out)
+    print(f"[p6] saved {out} ({out.stat().st_size/1e6:.0f} MB)")
 
-    m = json.loads(C.METRICS_PATH.read_text()) if C.METRICS_PATH.exists() else {}
-    m.setdefault("cnn", {})["train"] = {
-        "arch": "resnet18_pretrained", "n_params": n_params, "img_size": img_size,
+    m = json.loads(C.METRICS_PATH.read_text(encoding="utf-8")) if C.METRICS_PATH.exists() else {}
+    m.setdefault(C.METRIC_KEY[arch], {})["train"] = {
+        "arch": f"{arch}_pretrained", "n_train": len(tr_loader.dataset), "n_params": n_params, "img_size": img_size,
         "batch": BATCH, "stage1_epochs": STAGE1_EPOCHS, "stage2_epochs_max": STAGE2_EPOCHS,
-        "lr_head": 1e-3, "lr_full": 1e-4, "weight_decay": 1e-4,
+        "lr_head": 1e-3, "lr_full": LR_FULL[arch], "weight_decay": WEIGHT_DECAY[arch],
         "label_smoothing": 0.1, "scheduler": "cosine", "patience": PATIENCE,
         "best_val_top1": best_v1, "class_weights_used": cw is not None,
     }
-    C.METRICS_PATH.write_text(json.dumps(m, ensure_ascii=False, indent=2))
+    C.METRICS_PATH.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    plot_curves(history)
+    plot_curves(history, arch)
 
 
-def plot_curves(history):
+def plot_curves(history, arch):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -184,9 +203,9 @@ def plot_curves(history):
     ax1.axvline(STAGE1_EPOCHS + 0.5, color="gray", ls="--", lw=0.8)
     lines = ax1.get_lines() + ax2.get_lines()
     ax1.legend(lines, [l.get_label() for l in lines], loc="center right")
-    ax1.set_title("Training curves (dashed = unfreeze)")
+    ax1.set_title(f"{C.ARCH_NAME[arch]} training curves (dashed = unfreeze)")
     fig.tight_layout()
-    out = C.RESULTS / "training_curves.png"
+    out = C.RESULTS / f"training_curves_{C.METRIC_KEY[arch]}.png"
     fig.savefig(out, dpi=120)
     plt.close(fig)
     print(f"[p6] wrote {out}")

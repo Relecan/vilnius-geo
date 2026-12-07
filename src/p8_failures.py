@@ -1,6 +1,6 @@
 """Phase 8 — five documented failures with Grad-CAM.
 
-Selects 5 diverse, confident CNN test errors across categories, renders a panel
+Selects 5 diverse, confident test errors of the app model across categories, renders a panel
 per failure (image | Grad-CAM | top-3 bars), and writes results/failures.json.
 Reasons are drafted here and finalised by a human after viewing the panels.
 """
@@ -50,7 +50,9 @@ def categorise(row, stats, adj):
 def main():
     C.set_seed()
     device = C.get_device()
-    model, ckpt = C.load_trained_model(device=device)
+    arch = json.loads(C.METRICS_PATH.read_text(encoding="utf-8")).get("app_model", "resnet18")
+    model, ckpt = C.load_trained_model(C.model_path(arch), device=device)
+    print(f"[p8] failures of {arch}")
     classes = ckpt["classes"]
     img_size = ckpt.get("img_size", C.IMG_SIZE)
     man = pd.read_csv(C.MANIFEST_PATH, dtype={"id": str})
@@ -128,7 +130,7 @@ def main():
               "as well as the true one, so there is no distinguishing cue in the frame.")
     (C.RESULTS / "failures.json").write_text(
         json.dumps({"failures": results, "common_thread": common},
-                   ensure_ascii=False, indent=2))
+                   ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[p8] wrote {C.RESULTS/'failures.json'}")
 
 

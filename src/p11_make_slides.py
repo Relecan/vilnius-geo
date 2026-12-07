@@ -23,10 +23,11 @@ TEMPLATE = C.DOCS / "slide_template.pptx"
 OUT_PPTX = C.DOCS / "Kur_cia_slides.pptx"
 OUT_PDF = C.DOCS / "Kur_cia_slides.pdf"
 
-SURNAME = "Žvinys"
+MEMBERS = ["Arminas Žvinys", "Einaras Vitas", "Evita Ušinskaitė",
+           "Gustė Atkočiūnaitė", "Tadas Stanaitis"]
 GROUP = "Kur čia"
 APP_URL = "https://vilnius-geo-97joq4wuqx6s9minpy3laq.streamlit.app"
-GITHUB_URL = "https://github.com/arminas553/vilnius-geo"
+GITHUB_URL = "https://github.com/Relecan/vilnius-geo"
 
 
 def find(slide, name):
@@ -92,14 +93,16 @@ def center_crop_to(img_path, ratio_w, ratio_h):
 
 
 def main():
-    metrics = json.loads(C.METRICS_PATH.read_text())
-    failures = json.loads((C.RESULTS / "failures.json").read_text())
+    metrics = json.loads(C.METRICS_PATH.read_text(encoding="utf-8"))
+    failures = json.loads((C.RESULTS / "failures.json").read_text(encoding="utf-8"))
     classes = C.get_classes()
     man = pd.read_csv(C.MANIFEST_PATH, dtype={"id": str})
 
     base = metrics["baseline"]
-    cnn = metrics["cnn"]["test"]
-    n_test = cnn["n_test"]
+    app = metrics.get("app_model", "resnet18")
+    main = metrics[C.METRIC_KEY[app]]["test"]    # the model the app uses
+    tfm = metrics.get("transformer")
+    n_test = main["n_test"]
     n_total = len(man)
 
     prs = Presentation(str(TEMPLATE))
@@ -126,7 +129,7 @@ def main():
     sent = [sh for sh in cover.shapes if sh.name == "Text 1"][1]
     sent.text_frame.paragraphs[0].runs[0].text = \
         "Show it a photo of a Vilnius street and it tells you which district it was taken in."
-    set_lines(find(cover, "Group and members"), [GROUP, f"Arminas {SURNAME}"])
+    set_lines(find(cover, "Group and members"), [GROUP, ", ".join(MEMBERS)])
 
     # pick a confident correct example from test set
     ex_name, ex_conf, ex_path = pick_example(classes, man)
@@ -184,11 +187,18 @@ def main():
 
     # ---- Slide: The Models ---------------------------------------------
     delete_shape(find(models, "Tip: delete this line"))
-    for nm in ("Alternative specification card", "Alternative specification heading",
-               "Alternative specification text"):
-        sh = find(models, nm)
-        if sh:
-            delete_shape(sh)
+    if tfm:  # third card = the transformer
+        find(models, "Alternative specification heading").text_frame.paragraphs[0].runs[0].text =             "Transformer"
+        set_lines(find(models, "Alternative specification text"),
+                  ["Swin-T (Swin Transformer), pretrained, fine-tuned",
+                   "Why: attention lets every image patch use clues from the whole photo",
+                   f"Size: {tfm['train']['n_params']/1e6:.1f} million parameters"])
+    else:
+        for nm in ("Alternative specification card", "Alternative specification heading",
+                   "Alternative specification text"):
+            sh = find(models, nm)
+            if sh:
+                delete_shape(sh)
     set_lines(find(models, "Baseline text"),
               ["Logistic regression on 32×32 pixels",
                "Why: the simple linear model we must beat"])
@@ -201,7 +211,7 @@ def main():
               ["Split", "70% train / 15% val / 15% test — by 500 m map squares"])
     im = metrics["cnn"]["train"]["img_size"]
     set_lines(find(models, "Step 2 text"),
-              ["Settings", "≤15 epochs, AdamW, lr 1e-4 (1e-3 head), label smoothing"])
+              ["Settings", "≤15 epochs, AdamW, lr 1e-4 CNN / 5e-5 transformer"])
     set_lines(find(models, "Step 3 text"),
               ["Test", f"{n_test} photos from streets never seen in training"])
 
@@ -210,11 +220,14 @@ def main():
     find(results, "Baseline number").text_frame.paragraphs[0].runs[0].text = \
         f"{base['test_top1']:.0%}"
     find(results, "Model number").text_frame.paragraphs[0].runs[0].text = \
-        f"{cnn['test_top1']:.0%}"
-    worth = metrics["cnn"]["worth_it"]
+        f"{main['test_top1']:.0%}"
+    find(results, "Model label").text_frame.paragraphs[0].runs[0].text =         "Our model (" + C.ARCH_NAME[app].split()[0] + ")"
+    others = [f"{C.ARCH_NAME[a]} {metrics[C.METRIC_KEY[a]]['test']['test_top1']:.0%}"
+              for a in C.ARCHS if a != app and C.METRIC_KEY[a] in metrics]
     set_lines(find(results, "How the result was measured"),
-              [f"Measured as: top-1 accuracy on {n_test} test photos",
-               f"Worth it? {worth}"])
+              [f"Measured as: top-1 accuracy on {n_test} test photos"
+               + (f" (also tried: {', '.join(others)})" if others else ""),
+               f"Worth it? {metrics[C.METRIC_KEY[app]]['worth_it']}"])
     set_lines(find(results, "What the failures have in common"),
               ["What the five share: nothing in the frame separates the true "
                "district from the one the model picked."])

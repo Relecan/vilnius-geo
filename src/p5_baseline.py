@@ -42,9 +42,9 @@ def topk_acc(proba, y, k):
 def update_metrics(key: str, value: dict):
     m = {}
     if C.METRICS_PATH.exists():
-        m = json.loads(C.METRICS_PATH.read_text())
+        m = json.loads(C.METRICS_PATH.read_text(encoding="utf-8"))
     m[key] = value
-    C.METRICS_PATH.write_text(json.dumps(m, ensure_ascii=False, indent=2))
+    C.METRICS_PATH.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def main():

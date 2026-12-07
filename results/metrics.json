@@ -24,6 +24,7 @@
   "cnn": {
     "train": {
       "arch": "resnet18_pretrained",
+      "n_train": 15745,
       "n_params": 11180616,
       "img_size": 224,
       "batch": 32,
@@ -35,8 +36,8 @@
       "label_smoothing": 0.1,
       "scheduler": "cosine",
       "patience": 4,
-      "best_val_top1": 0.5677179962894249,
-      "class_weights_used": false
+      "best_val_top1": 0.6294564582115721,
+      "class_weights_used": true
     },
     "test": {
       "test_top1": 0.475,

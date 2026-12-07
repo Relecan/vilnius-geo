@@ -3,7 +3,7 @@
 1. Per-sequence thinning: <=10 photos/sequence, >=30 m apart.
 2. 500 m grid (EPSG:3346) assigned wholesale to train/val/test (70/15/15) per district.
    Cells within 400 m of Cyber City -> train. Ensure >=60 test photos per class.
-3. Cap each class at 900 total, sampled within split.
+3. Cap each class at CAP_TOTAL photos, sampled within split.
 4. Write data/manifest.csv and results/split_map.png.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ import pandas as pd  # noqa: E402
 from shapely.geometry import Point  # noqa: E402
 
 GRID = 500.0  # m
-CAP_TOTAL = 900
+CAP_TOTAL = 3000  # photos per district (was 900; more photos -> better accuracy)
 MIN_TEST = 60
 CELL_SPLIT = (0.70, 0.15, 0.15)
 rng = np.random.default_rng(C.SEED)
@@ -88,7 +88,7 @@ def assign_splits(df: pd.DataFrame, cyber_xy) -> pd.DataFrame:
 
 
 def balance(df: pd.DataFrame) -> pd.DataFrame:
-    """Cap each class at 900 total (~630/135/135), sampling within split."""
+    """Cap each class at CAP_TOTAL photos (70/15/15), sampling within split."""
     caps = {"train": int(CAP_TOTAL * CELL_SPLIT[0]),
             "val": int(CAP_TOTAL * CELL_SPLIT[1]),
             "test": int(CAP_TOTAL * CELL_SPLIT[2])}

@@ -10,18 +10,22 @@ import common as C  # noqa: E402
 
 import pandas as pd  # noqa: E402
 
-GITHUB_URL = "https://github.com/arminas553/vilnius-geo"
+GITHUB_URL = "https://github.com/Relecan/vilnius-geo"
 APP_URL = "https://vilnius-geo-97joq4wuqx6s9minpy3laq.streamlit.app"
 
 
 def main():
-    m = json.loads(C.METRICS_PATH.read_text())
-    failures = json.loads((C.RESULTS / "failures.json").read_text())
+    m = json.loads(C.METRICS_PATH.read_text(encoding="utf-8"))
+    failures = json.loads((C.RESULTS / "failures.json").read_text(encoding="utf-8"))
     classes = C.get_classes()
     man = pd.read_csv(C.MANIFEST_PATH, dtype={"id": str})
     cov = pd.read_csv(C.DATA / "coverage_by_district.csv")
 
-    base, cnn_tr, cnn_te = m["baseline"], m["cnn"]["train"], m["cnn"]["test"]
+    base = m["baseline"]
+    app = m.get("app_model", "resnet18")
+    main_key = C.METRIC_KEY[app]
+    main_tr, main_te = m[main_key]["train"], m[main_key]["test"]
+    cnn, tfm = m["cnn"], m.get("transformer")
     n_total = len(man)
     counts = man.pivot_table(index="district", columns="split", values="id",
                              aggfunc="count", fill_value=0)
@@ -30,75 +34,120 @@ def main():
             counts[s] = 0
     counts = counts[["train", "val", "test"]]
     counts["total"] = counts.sum(1)
+    smallest = counts["total"].idxmin()
 
     # per-class table
-    class_rows = "\n".join(
+    class_rows = "
+".join(
         f"| {c} | {int(counts.loc[c,'train'])} | {int(counts.loc[c,'val'])} | "
         f"{int(counts.loc[c,'test'])} | {int(counts.loc[c,'total'])} |"
         for c in classes if c in counts.index)
 
-    # results table
-    res_table = (
-        "| Model | Test top-1 | Test top-3 | Macro-F1 | Parameters |\n"
-        "|---|---|---|---|---|\n"
-        f"| Logistic regression (baseline) | {base['test_top1']:.1%} | "
-        f"{base['test_top3']:.1%} | {base['macro_f1']:.3f} | {base['n_params']:,} |\n"
-        f"| ResNet-18 CNN (ours) | {cnn_te['test_top1']:.1%} | {cnn_te['test_top3']:.1%} | "
-        f"{cnn_te['macro_f1']:.3f} | {cnn_tr['n_params']:,} |\n"
-    )
+    # results table: every model on the same test photos
+    def row(name, te, n_params):
+        return (f"| {name} | {te['test_top1']:.1%} | {te['test_top3']:.1%} | "
+                f"{te['macro_f1']:.3f} | {n_params:,} |
+")
+    res_table = ("| Model | Test top-1 | Test top-3 | Macro-F1 | Parameters |
+"
+                 "|---|---|---|---|---|
+" + row("Logistic regression (baseline)", base, base["n_params"]))
+    if "cnn_cap900" in m:
+        res_table += row("ResNet-18 CNN, old data (900 photos/district)", m["cnn_cap900"]["test"],
+                         cnn["train"]["n_params"])
+    res_table += row("ResNet-18 CNN", cnn["test"], cnn["train"]["n_params"])
+    if tfm:
+        res_table += row("Swin-T transformer", tfm["test"], tfm["train"]["n_params"])
+    res_table = res_table.replace(f"| {C.ARCH_NAME[app]} |", f"| **{C.ARCH_NAME[app]} (app model)** |")
+
+    more_data = ""
+    if "cnn_cap900" in m:
+        old1, new1 = m["cnn_cap900"]["test"]["test_top1"], cnn["test"]["test_top1"]
+        more_data = (f"**Did more photos help?** The same ResNet-18 recipe trained on the old 900-photo "
+                     f"dataset scores {old1:.1%} on these test photos; trained on the new "
+                     f"{n_total:,}-photo dataset it scores {new1:.1%} "
+                     f"({(new1 - old1) * 100:+.1f} percentage points).")
 
     # failures section
     fail_rows = []
     for f in failures["failures"]:
         fail_rows.append(
-            f"### Failure {f['n']} — {f['category']}\n\n"
-            f"![failure {f['n']}](results/failures/f{f['n']}.png)\n\n"
+            f"### Failure {f['n']} — {f['category']}
+
+"
+            f"![failure {f['n']}](results/failures/f{f['n']}.png)
+
+"
             f"- **Model said:** {f['predicted']} ({f['confidence']:.0%})  ·  "
-            f"**Correct:** {f['correct']}\n"
-            f"- **Why:** {f['reason']}\n")
-    fails_md = "\n".join(fail_rows)
+            f"**Correct:** {f['correct']}
+"
+            f"- **Why:** {f['reason']}
+")
+    fails_md = "
+".join(fail_rows)
 
     lookalikes = pd.read_csv(C.RESULTS / "lookalikes.csv").head(5)
-    lk_rows = "\n".join(
+    lk_rows = "
+".join(
         f"| {r.district_a} ↔ {r.district_b} | {int(r.confused_count)} |"
         for r in lookalikes.itertuples())
     top_pair = f"{lookalikes.iloc[0].district_a} ↔ {lookalikes.iloc[0].district_b}"
 
-    pca = cnn_te["per_class_acc"]
-    best3 = sorted(pca, key=pca.get, reverse=True)[:3]
-    worst3 = sorted(pca, key=pca.get)[:3]
+    pca = main_te["per_class_acc"]
+    ranked = sorted(pca, key=pca.get, reverse=True)
+    soviet = {"Žirmūnai", "Fabijoniškės", "Pašilaičiai"}
+    soviet_easy = sum(c in soviet for c in ranked[:4]) >= 2
     finding = (
-        "**The finding is the opposite of what we guessed.** We expected the Soviet-era "
-        "mass-housing districts to blur together. In fact the panel-block districts are "
-        f"the *best* classified — {', '.join(f'{c} {pca[c]:.0%}' for c in best3)} — because "
-        "their uniform blocks are a distinctive signature. It is the historic, adjacent "
-        f"central districts that blur: {', '.join(f'{c} {pca[c]:.0%}' for c in worst3)}.")
+        f"Best recognised: {', '.join(f'{c} {pca[c]:.0%}' for c in ranked[:3])}. "
+        f"Hardest: {', '.join(f'{c} {pca[c]:.0%}' for c in ranked[::-1][:3])}. "
+        + ("**This is the opposite of what we guessed:** we expected the Soviet-era panel-block "
+           "districts to blur together, but their uniform blocks are a distinctive signature; it is "
+           "the historic, adjacent central districts that blur." if soviet_easy else
+           "The Soviet-era panel-block districts are not the easiest to recognise, so the "
+           "look-alike pattern is mixed; see the pairs above."))
 
+    def setting(key, fmt):
+        return " | ".join(fmt(m[k]["train"]) for k in key)
+    keys = ["cnn"] + (["transformer"] if tfm else [])
     train_table = (
-        "| Setting | Value |\n|---|---|\n"
-        f"| Architecture | ResNet-18, ImageNet-pretrained |\n"
-        f"| Image size | {cnn_tr['img_size']}px |\n"
-        f"| Batch size | {cnn_tr['batch']} |\n"
-        f"| Stage 1 (head only) | {cnn_tr['stage1_epochs']} epochs, lr {cnn_tr['lr_head']} |\n"
-        f"| Stage 2 (fine-tune) | ≤{cnn_tr['stage2_epochs_max']} epochs, lr {cnn_tr['lr_full']}, "
-        f"weight decay {cnn_tr['weight_decay']}, cosine decay |\n"
-        f"| Label smoothing | {cnn_tr['label_smoothing']} |\n"
-        f"| Early stopping | val top-1, patience {cnn_tr['patience']} |\n"
-        f"| Best val top-1 | {cnn_tr['best_val_top1']:.1%} |\n"
+        "| Setting | " + " | ".join(C.ARCH_NAME[a] for a in C.ARCHS if C.METRIC_KEY[a] in keys) + " |
+"
+        "|---|" + "---|" * len(keys) + "
+"
+        f"| Pretrained on | {setting(keys, lambda t: 'ImageNet')} |
+"
+        f"| Image size | {setting(keys, lambda t: str(t['img_size']) + 'px')} |
+"
+        f"| Batch size | {setting(keys, lambda t: str(t['batch']))} |
+"
+        f"| Stage 1 (head only) | {setting(keys, lambda t: f\"{t['stage1_epochs']} epochs, lr {t['lr_head']}\")} |
+"
+        f"| Stage 2 (fine-tune all) | {setting(keys, lambda t: f\"≤{t['stage2_epochs_max']} epochs, lr {t['lr_full']}, weight decay {t['weight_decay']}\")} |
+"
+        f"| Label smoothing / early stopping | {setting(keys, lambda t: f\"{t['label_smoothing']} / patience {t['patience']}\")} |
+"
+        f"| Class weights (imbalance) | {setting(keys, lambda t: 'yes' if t['class_weights_used'] else 'no')} |
+"
+        f"| Best val top-1 | {setting(keys, lambda t: f\"{t['best_val_top1']:.1%}\")} |
+"
     )
 
-    worth = m["cnn"]["worth_it"]
     md = README_TEMPLATE.format(
         app_url=APP_URL, github=GITHUB_URL, n_total=n_total, K=len(classes),
         classes=", ".join(classes), class_rows=class_rows, res_table=res_table,
-        worth=worth, fails_md=fails_md, common=failures["common_thread"],
+        worth=m[main_key]["worth_it"], fails_md=fails_md, common=failures["common_thread"],
         lk_rows=lk_rows, top_pair=top_pair, finding=finding, train_table=train_table,
-        base_top1=f"{base['test_top1']:.1%}", cnn_top1=f"{cnn_te['test_top1']:.1%}",
-        cnn_top3=f"{cnn_te['test_top3']:.1%}", n_test=cnn_te["n_test"],
+        base_top1=f"{base['test_top1']:.1%}", main_top1=f"{main_te['test_top1']:.1%}",
+        main_top3=f"{main_te['test_top3']:.1%}", n_test=main_te["n_test"],
+        cnn_top1=f"{cnn['test']['test_top1']:.1%}",
+        tfm_top1=f"{tfm['test']['test_top1']:.1%}" if tfm else "n/a",
         chance=f"{base['random_chance']:.1%}", majority=f"{base['majority_acc']:.1%}",
-        n_params_m=f"{cnn_tr['n_params']/1e6:.1f}",
+        cnn_params_m=f"{cnn['train']['n_params']/1e6:.1f}",
+        tfm_params_m=f"{tfm['train']['n_params']/1e6:.1f}" if tfm else "n/a",
+        main_name=C.ARCH_NAME[app], more_data=more_data,
+        smallest=smallest, smallest_n=int(counts.loc[smallest, "total"]),
     )
-    (C.ROOT / "README.md").write_text(md)
+    (C.ROOT / "README.md").write_text(md, encoding="utf-8")
     print("[readme] wrote README.md")
 
 
@@ -138,8 +187,9 @@ See §7.
   polygon it falls inside. No manual labelling.
 - **Filters (usable photo):** not a panorama; captured 2015 or later; lies **>100 m
   inside** its district border (so border photos don't leak between classes).
-- **Balance:** capped at 900 photos per class. Final dataset: **{n_total:,} photos**,
-  {K} classes.
+- **Balance:** at most 3,000 photos per district (first version: 900). Final dataset:
+  **{n_total:,} photos**, {K} classes. The smallest district, {smallest}, has only
+  {smallest_n:,} photos, so training gives its photos extra weight (class weights).
 
 | District | Train | Val | Test | Total |
 |---|---|---|---|---|
@@ -157,12 +207,18 @@ because it is measured only on other streets.
 - **Baseline — logistic regression on pixels.** Each image is shrunk to 32×32 RGB and
   flattened to 3,072 numbers; a linear model learns one weight per pixel per class.
   It is the simple model we must beat.
-- **Our model — a CNN (ResNet-18).** A convolutional neural network slides small
-  learned filters over the image, building up from edges to textures to whole objects
-  (facades, roofs, windows). We start from weights **pretrained on ImageNet** (1.2M
-  general photos) and **fine-tune** on Vilnius — this is standard and allowed; it is
-  not cheating, because the model still learns Vilnius from our labels. It has about
-  **{n_params_m} million parameters**.
+- **CNN — ResNet-18.** A convolutional neural network slides small learned filters
+  over the image, building up from edges to textures to whole objects (facades, roofs,
+  windows). About **{cnn_params_m} million parameters**.
+- **Transformer — Swin-T (Swin Transformer, tiny).** It cuts the image into small patches
+  and uses *attention*: every patch looks at the other patches and decides which ones
+  matter, so it can relate e.g. a roof line to a street layout far away in the image.
+  Swin does this inside shifted windows, which keeps it fast. About
+  **{tfm_params_m} million parameters**.
+- Both start from weights **pretrained on ImageNet** (1.2M general photos) and are
+  **fine-tuned** on Vilnius with the same two-stage recipe — standard and allowed; the
+  models still learn Vilnius from our labels. The app uses the one with the higher
+  **validation** score ({main_name}), so the test set never influences any choice.
 
 ## 5. Training and results
 {train_table}
@@ -171,9 +227,11 @@ because it is measured only on other streets.
 
 For context: random chance is {chance} and always-guess-the-biggest-class is {majority}.
 
-**Is the CNN worth it?** {worth}
+{more_data}
 
-![confusion matrix](results/confusion_cnn.png)
+**Is the {main_name} worth it?** {worth}
+
+![confusion matrix](results/confusion_model.png)
 
 ## 6. Five documented failures
 {fails_md}
@@ -181,7 +239,7 @@ For context: random chance is {chance} and always-guess-the-biggest-class is {ma
 **What they have in common:** {common}
 
 ## 7. The look-alike map
-The CNN's confusions are a similarity measure: districts it mixes up tend to look
+The {main_name}'s confusions are a similarity measure: districts it mixes up tend to look
 alike. Top 5 most-confused pairs (symmetric):
 
 | Pair | Confused photos |
@@ -209,8 +267,9 @@ python src/p2_coverage.py        # Mapillary coverage + class choice
 python src/p3_select_split.py    # leakage-safe split
 python src/p4_download.py        # download images
 python src/p5_baseline.py        # logistic regression
-python src/p6_train_cnn.py       # ResNet-18
-python src/p7_evaluate.py        # test metrics + look-alikes
+python src/p6_train.py --arch resnet18   # CNN
+python src/p6_train.py --arch swin_t     # transformer
+python src/p7_evaluate.py        # test metrics for all models + look-alikes
 python src/p8_failures.py        # five failures + Grad-CAM
 
 # the app (CPU only, no token)
@@ -231,35 +290,40 @@ identical. Our data is {n_total:,} Mapillary photos across {K} districts, labell
 automatically from GPS and OpenStreetMap borders."
 
 **Slide 3 — The models (~70 s).** "Our baseline is logistic regression on 32×32 pixels
-— a straight line through pixel values. Our main model is a CNN, ResNet-18, pretrained
-on ImageNet and fine-tuned on Vilnius, about {n_params_m} million parameters. A CNN fits
-images because photos are grids of pixels and it learns visual patterns — facades,
-roofs, windows. We split 70/15/15 by 500 m map squares so no street is in two splits,
+— a straight line through pixel values. Then two deep models, both pretrained on
+ImageNet and fine-tuned on Vilnius: a CNN, ResNet-18 ({cnn_params_m}M parameters), which
+learns visual patterns like facades, roofs and windows with sliding filters, and a
+transformer, Swin-T ({tfm_params_m}M), which uses attention to relate distant parts of
+the photo. We split 70/15/15 by 500 m map squares so no street is in two splits,
 trained for ≤15 epochs with AdamW, and tested on {n_test} photos from unseen streets."
 
 **Slide 4 — Results and failures (~70 s).** "On the test set the baseline gets
-{base_top1} and the CNN {cnn_top1} top-1 accuracy; {cnn_top3} of photos have the right
-district in the top 3. {worth} Here are five real failures: Soviet-block look-alikes, a
+{base_top1}, the CNN {cnn_top1} and the transformer {tfm_top1} top-1 accuracy. Our app
+uses the {main_name}: {main_top3} of photos have the right district in the top 3.
+Tripling the photos per district also helped. Here are five real failures: Soviet-block look-alikes, a
 near-border photo, snow, blur, and a plain frame. What they share: there is no
 distinguishing cue in the frame."
 
 **Slide 5 — Live demo (~30 s).** "Here's the app. Scan the QR code or open the link.
 Take a photo out of the window — we're in Naujamiestis — and the model will guess."
 
-### 15 likely questions
+### 17 likely questions
 1. **Why split by area?** So the same street can't appear in both training and test; a
    random split would leak and overstate accuracy.
-2. **Why ResNet-18?** It's small (~{n_params_m}M params), fast on a laptop, and strong on
-   images; bigger nets risk overfitting {n_total:,} photos.
+2. **Why ResNet-18 and Swin-T?** Our lecturer suggested a CNN as the baseline deep model
+   and a transformer as the advanced one. Both are the small versions of their families
+   ({cnn_params_m}M and {tfm_params_m}M params), fast on a laptop GPU and less likely to
+   overfit {n_total:,} photos than big models.
 3. **What does "pretrained" mean — is it cheating?** It starts from weights learned on
    ImageNet (general photos). We then fine-tune on Vilnius. It's standard and allowed;
    the model still learns Vilnius from our labels.
-4. **How many parameters?** About {n_params_m} million for the CNN; the baseline has
+4. **How many parameters?** About {cnn_params_m} million for the CNN and {tfm_params_m}
+   million for the transformer; the baseline has
    3072×K + K (one weight per pixel per class, plus biases).
 5. **Why logistic regression as the baseline?** It's the simplest sensible model — a
    linear classifier on raw pixels — so beating it shows the CNN earns its complexity.
 6. **What is top-3 accuracy?** How often the correct district is among the model's three
-   most likely guesses ({cnn_top3} here) — useful for "shortlist to three offices".
+   most likely guesses ({main_top3} here) — useful for "shortlist to three offices".
 7. **What is Grad-CAM?** A heatmap showing which image regions most influenced the
    prediction, computed from gradients at the last conv layer.
 8. **What if the photo is from Kaunas?** It will still pick one of {K} Vilnius districts —
@@ -272,14 +336,21 @@ Take a photo out of the window — we're in Naujamiestis — and the model will 
     imagery under CC BY-SA.
 12. **What would you do with more time?** Add more districts, an "elsewhere" class,
     handheld-only training photos, and seasonal balance.
-13. **Which districts confuse the model, and why?** Not the ones we expected. The
+13. **Did more data help?** Yes — we raised the cap from 900 to 3,000 photos per district
+    and retrained; the comparison row in the results table measures it on the same test
+    photos. Fabijoniškės has few Mapillary photos, so it got class weights instead.
+14. **CNN vs transformer — what's the difference?** A CNN looks at small neighbourhoods of
+    pixels and builds up; a transformer lets every patch attend to every other patch, so it
+    can combine distant clues. Transformers usually need more data, which is one reason we
+    collected more photos.
+15. **Which districts confuse the model, and why?** Not the ones we expected. The
     Soviet-era panel-block districts are the *best* classified — their uniform blocks are
     a distinctive signature — while the historic, adjacent central districts (Senamiestis,
     Žvėrynas, Šnipiškės) blur together. Individual panel-block photos can still be mixed
     up with each other (see failure 1), but as whole districts they are the easiest.
-14. **Is 0.35 a good "not sure" threshold?** It's a simple cut-off below which we show
+16. **Is 0.35 a good "not sure" threshold?** It's a simple cut-off below which we show
     three candidates instead of one; it trades confident mistakes for honest hedging.
-15. **How did you prevent overfitting?** Spatial split, heavy augmentation, label
+17. **How did you prevent overfitting?** Spatial split, heavy augmentation, label
     smoothing, weight decay, early stopping on validation, and a small backbone.
 
 ## 11. Glossary
@@ -293,6 +364,8 @@ Take a photo out of the window — we're in Naujamiestis — and the model will 
 - **Top-1 / Top-3 accuracy** — correct answer is the single best / among the best three.
 - **Macro-F1** — average per-class F1; fair to small classes.
 - **CNN** — convolutional neural network; learns visual patterns with sliding filters.
+- **Transformer / attention** — a model where each image patch weighs how much every other
+  patch matters ("attention"); Swin-T is a transformer for images.
 - **Pretrained / fine-tuned** — start from ImageNet weights, then adjust on our data.
 - **Grad-CAM** — heatmap of where the model looked.
 - **Leakage** — test information sneaking into training, inflating the score.

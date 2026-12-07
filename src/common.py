@@ -23,7 +23,7 @@ DOCS = ROOT / "docs"
 for _p in (DATA, RAW, RAW / "tiles", IMAGES, MODELS, RESULTS, RESULTS / "failures", SAMPLES, DOCS):
     _p.mkdir(parents=True, exist_ok=True)
 
-MODEL_PATH = MODELS / "resnet18_vilnius.pt"
+MODEL_PATH = MODELS / "resnet18_vilnius.pt"  # default (CNN)
 METRICS_PATH = RESULTS / "metrics.json"
 MANIFEST_PATH = DATA / "manifest.csv"
 
@@ -40,12 +40,12 @@ _CLASSES_FILE = RESULTS / "classes.json"
 
 def get_classes() -> list[str]:
     if _CLASSES_FILE.exists():
-        return json.loads(_CLASSES_FILE.read_text())["classes"]
+        return json.loads(_CLASSES_FILE.read_text(encoding="utf-8"))["classes"]
     return list(TARGET_CLASSES)
 
 
 def set_classes(classes: list[str]) -> None:
-    _CLASSES_FILE.write_text(json.dumps({"classes": list(classes)}, ensure_ascii=False, indent=2))
+    _CLASSES_FILE.write_text(json.dumps({"classes": list(classes)}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 CLASSES = get_classes()
@@ -120,16 +120,41 @@ def eval_transforms(img_size: int = IMG_SIZE):
 
 
 # ---------------------------------------------------------------------------
-# Model
+# Models: "resnet18" = the CNN, "swin_t" = the transformer (Swin-Tiny).
+# Both come from torchvision, pretrained on ImageNet; only the last layer changes.
 # ---------------------------------------------------------------------------
-def build_model(num_classes: int, pretrained: bool = True):
+ARCHS = ["resnet18", "swin_t"]
+METRIC_KEY = {"resnet18": "cnn", "swin_t": "transformer"}   # key in results/metrics.json
+ARCH_NAME = {"resnet18": "ResNet-18 CNN", "swin_t": "Swin-T transformer"}
+
+
+def model_path(arch: str = "resnet18") -> Path:
+    return MODELS / f"{arch}_vilnius.pt"
+
+
+def build_model(num_classes: int, arch: str = "resnet18", pretrained: bool = True):
     import torch.nn as nn
     from torchvision import models
 
-    weights = models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
-    net = models.resnet18(weights=weights)
-    net.fc = nn.Linear(net.fc.in_features, num_classes)
+    if arch == "resnet18":
+        net = models.resnet18(weights="IMAGENET1K_V1" if pretrained else None)
+        net.fc = nn.Linear(net.fc.in_features, num_classes)
+    elif arch == "swin_t":
+        net = models.swin_t(weights="IMAGENET1K_V1" if pretrained else None)
+        net.head = nn.Linear(net.head.in_features, num_classes)
+    else:
+        raise ValueError(f"unknown arch {arch!r}, pick one of {ARCHS}")
     return net
+
+
+def head_of(model):
+    """The final (replaced) layer — trained alone in stage 1."""
+    return model.fc if hasattr(model, "fc") else model.head
+
+
+def cam_layer(model):
+    """Last spatial feature map, shaped (B, C, H, W), for Grad-CAM."""
+    return model.layer4 if hasattr(model, "layer4") else model.permute
 
 
 def count_params(model) -> int:
@@ -137,27 +162,26 @@ def count_params(model) -> int:
 
 
 def load_trained_model(path: Path = MODEL_PATH, device=None):
-    """Load the trained checkpoint. Returns (model, meta dict)."""
+    """Load a trained checkpoint. Returns (model, meta dict)."""
     import torch
 
     device = device or get_device(log=False)
-    ckpt = torch.load(path, map_location=device, weights_only=False)
-    classes = ckpt["classes"]
-    model = build_model(len(classes), pretrained=False)
-    model.load_state_dict(ckpt["state_dict"])
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    model = build_model(len(ckpt["classes"]), ckpt.get("arch", "resnet18"), pretrained=False)
+    model.load_state_dict({k: v.float() for k, v in ckpt["state_dict"].items()})
     model.eval().to(device)
     return model, ckpt
 
 
 # ---------------------------------------------------------------------------
-# Grad-CAM (last conv block of ResNet = layer4). ~30 lines, hooks only.
+# Grad-CAM on the last feature map (ResNet layer4 / Swin permute). Hooks only.
 # ---------------------------------------------------------------------------
 class GradCAM:
     def __init__(self, model, target_layer=None):
         import torch  # noqa: F401
 
         self.model = model
-        self.target_layer = target_layer or model.layer4
+        self.target_layer = target_layer or cam_layer(model)
         self.activations = None
         self.gradients = None
         self._fh = self.target_layer.register_forward_hook(self._fwd)

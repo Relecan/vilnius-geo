@@ -1,4 +1,4 @@
-"""Phase 7 — evaluate the CNN on the test set; look-alike analysis."""
+"""Phase 7 — evaluate every trained model on the test set; look-alike analysis."""
 from __future__ import annotations
 
 import json
@@ -30,44 +30,60 @@ def predict_test(model, man, classes, device, img_size):
     return np.array(probs), np.array(ys), ids
 
 
+OLD_CNN = C.MODELS / "resnet18_cap900.pt"
+
+
 def topk_acc(proba, y, k):
     topk = np.argsort(-proba, axis=1)[:, :k]
     return float(np.mean([yi in row for yi, row in zip(y, topk)]))
 
 
+def evaluate_model(path, key, man, device, m):
+    """Test-set metrics for one trained model; stores them in m[key]["test"]."""
+    model, ckpt = C.load_trained_model(path, device=device)
+    classes = ckpt["classes"]
+    probs, y, ids = predict_test(model, man, classes, device, ckpt.get("img_size", C.IMG_SIZE))
+    pred = probs.argmax(1)
+    m.setdefault(key, {})["test"] = {
+        "test_top1": float((pred == y).mean()),
+        "test_top3": topk_acc(probs, y, min(3, len(classes))),
+        "macro_f1": float(f1_score(y, pred, average="macro")),
+        "per_class_acc": {c: float((pred[y == i] == i).mean()) for i, c in enumerate(classes)},
+        "n_test": int(len(y)),
+    }
+    t = m[key]["test"]
+    print(f"[p7] {key} test top1={t['test_top1']:.3f} top3={t['test_top3']:.3f} macroF1={t['macro_f1']:.3f}")
+    return classes, probs, y, ids
+
+
 def main():
     C.set_seed()
     device = C.get_device()
-    model, ckpt = C.load_trained_model(device=device)
-    classes = ckpt["classes"]
-    K = len(classes)
-    img_size = ckpt.get("img_size", C.IMG_SIZE)
     man = pd.read_csv(C.MANIFEST_PATH, dtype={"id": str})
+    m = json.loads(C.METRICS_PATH.read_text(encoding="utf-8"))
+    archs = [a for a in C.ARCHS if C.model_path(a).exists()]
+    runs = {a: evaluate_model(C.model_path(a), C.METRIC_KEY[a], man, device, m) for a in archs}
+    # The old CNN trained with the 900-photo cap, scored on the same test photos -> effect of more data.
+    # (Get it with: git show 0440a44:models/resnet18_vilnius.pt > models/resnet18_cap900.pt)
+    if OLD_CNN.exists():
+        evaluate_model(OLD_CNN, "cnn_cap900", man, device, m)
 
-    probs, y, ids = predict_test(model, man, classes, device, img_size)
+    # The app uses the model with the best VALIDATION score (the test set never picks anything).
+    best = max(archs, key=lambda a: m[C.METRIC_KEY[a]]["train"]["best_val_top1"])
+    m["app_model"] = best
+    base1 = m.get("baseline", {}).get("test_top1", 0)
+    for a in archs:
+        t = m[C.METRIC_KEY[a]]["test"]
+        m[C.METRIC_KEY[a]]["worth_it"] = (
+            f"Yes: {t['test_top1']*100:.0f}% vs {base1*100:.0f}% top-1, and {t['test_top3']*100:.0f}% "
+            f"of photos have the right district in the top 3." if t["test_top1"] > base1 else
+            f"No: {t['test_top1']*100:.0f}% vs baseline {base1*100:.0f}% top-1.")
+    C.METRICS_PATH.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[p7] app model (best val top-1): {best}")
+
+    # Predictions, confusion matrix and look-alikes come from the app model.
+    classes, probs, y, ids = runs[best]
     pred = probs.argmax(1)
-    top1 = float((pred == y).mean())
-    top3 = topk_acc(probs, y, min(3, K))
-    macro_f1 = float(f1_score(y, pred, average="macro"))
-    per_class = {c: (float((pred[y == i] == i).mean()) if (y == i).any() else 0.0)
-                 for i, c in enumerate(classes)}
-    print(f"[p7] CNN test top1={top1:.3f} top3={top3:.3f} macroF1={macro_f1:.3f}")
-
-    m = json.loads(C.METRICS_PATH.read_text())
-    m.setdefault("cnn", {})["test"] = {
-        "test_top1": top1, "test_top3": top3, "macro_f1": macro_f1,
-        "per_class_acc": per_class, "n_test": int(len(y)),
-    }
-    base = m.get("baseline", {})
-    worth = (f"Yes: {top1*100:.0f}% vs {base.get('test_top1',0)*100:.0f}% top-1, "
-             f"and {top3*100:.0f}% of photos have the right district in the top 3."
-             if top1 > base.get("test_top1", 0) else
-             f"No: CNN {top1*100:.0f}% vs baseline {base.get('test_top1',0)*100:.0f}% top-1.")
-    m["cnn"]["worth_it"] = worth
-    C.METRICS_PATH.write_text(json.dumps(m, ensure_ascii=False, indent=2))
-    print(f"[p7] worth it? {worth}")
-
-    # save test predictions for Phase 8
     pd.DataFrame({
         "id": ids, "true": [classes[i] for i in y],
         "pred": [classes[i] for i in pred],
@@ -75,12 +91,12 @@ def main():
         **{f"p_{c}": probs[:, i] for i, c in enumerate(classes)},
     }).to_csv(C.RESULTS / "test_predictions.csv", index=False)
 
-    cm = confusion_matrix(y, pred, labels=range(K))
-    plot_confusion(cm, classes)
+    cm = confusion_matrix(y, pred, labels=range(len(classes)))
+    plot_confusion(cm, classes, C.ARCH_NAME[best])
     lookalikes(cm, classes)
 
 
-def plot_confusion(cm, classes):
+def plot_confusion(cm, classes, name):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -95,12 +111,12 @@ def plot_confusion(cm, classes):
             ax.text(j, i, f"{cmn[i,j]:.2f}", ha="center", va="center",
                     fontsize=6, color="black" if cmn[i, j] < 0.5 else "white")
     ax.set_xlabel("Predicted"); ax.set_ylabel("True")
-    ax.set_title("CNN confusion (row-normalised)")
+    ax.set_title(f"{name} confusion (row-normalised)")
     fig.colorbar(im, fraction=0.046)
     fig.tight_layout()
-    fig.savefig(C.RESULTS / "confusion_cnn.png", dpi=120)
+    fig.savefig(C.RESULTS / "confusion_model.png", dpi=120)
     plt.close(fig)
-    print(f"[p7] wrote {C.RESULTS/'confusion_cnn.png'}")
+    print(f"[p7] wrote {C.RESULTS/'confusion_model.png'}")
 
 
 def lookalikes(cm, classes):
