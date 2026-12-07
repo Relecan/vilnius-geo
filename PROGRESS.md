@@ -88,3 +88,16 @@ Read this first on any restart. Continue from the first unfinished phase.
 - Public Overpass endpoint intermittently 406/at-capacity. OSM (osmnx) path is primary and works.
 - Autonomy: install has bypassPermissions DISABLED; switched defaultMode to "auto" and advised
   user to Shift+Tab to "auto mode on".
+
+## v2 — more photos + transformer (7 Dec 2026, Einaras' laptop, RTX 4060)
+- Repo moved to https://github.com/Relecan/vilnius-geo (Arminas unreachable); upstream kept as remote.
+- Cap raised 900 -> 3000 photos/district: 21,534 photos (Fabijoniškės only 1,473 -> class weights).
+  Split check: all 1,080 old test photos stay in test; no old train/val photo is in the new test.
+- Added Swin-T transformer (torchvision) next to ResNet-18; one script p6_train.py --arch.
+  Checkpoints saved fp16 (Swin-T 55 MB, under GitHub's 100 MB limit).
+- Test top-1 on the same 2,367 photos: baseline 34.3%, old 900-cap CNN 45.3%, CNN 56.5%,
+  Swin-T 59.8% (top-3 86.1%). App uses Swin-T (best val 66.9% vs 62.9%).
+- Look-alike finding unchanged: Soviet-block districts easiest (Fabijoniškės 85%), centre hardest.
+- Problems: first Swin run killed by low RAM (8+8 persistent loader workers) -> 4+2 workers and
+  save-on-improvement. Windows needed UTF-8 file reads. PDF export via PowerPoint (no LibreOffice).
+- TODO: new Streamlit app URL -> `python src/finalize.py --app-url <url>` (QR, README, slides).

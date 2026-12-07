@@ -60,10 +60,10 @@ districts.
    score honest.
 
 5. **What the result means.**
-   On streets it had never seen, the simple yardstick got the district right **32% of the
-   time**. Our main model got it right **48% of the time** — and the correct district was in
-   its **top three guesses 75% of the time**. So for a real city worker, three out of four
-   times the right office is already on the shortlist. That's genuinely useful, and clearly
+   On streets it had never seen, the simple yardstick got the district right **34% of the
+   time**. Our main model got it right **60% of the time** — and the correct district was in
+   its **top three guesses 86% of the time**. So for a real city worker, more than four out of
+   five times the right office is already on the shortlist. That's genuinely useful, and clearly
    better than the yardstick.
 
 **The surprise finding (this makes you sound thoughtful).**
@@ -111,38 +111,43 @@ Speak slowly and leave a tiny pause between sentences. The time targets are a gu
 > That gave us about 7,200 photos across 8 districts."
 
 ### ▶ Slide 3 — The models  (~70 seconds)
-`[ON SCREEN]` Two cards — "Baseline" and "Our model" — and three steps: Split, Settings, Test.
+`[ON SCREEN]` Three cards — "Baseline", "Our model" (CNN) and "Transformer" — and three steps: Split, Settings, Test.
 
 **SAY:**
 > "To be honest about whether our method is any good, we built two things.
 > First, a deliberately simple method as a yardstick — we shrink each photo to a tiny
 > thumbnail and let a basic formula guess from the colours. If we can't beat that, our
 > clever method isn't worth it.
-> Second, our real model. It's a type of program that's very good with images: it learns
-> visual patterns — the shapes of buildings, roofs, windows, how green a street is — from
-> thousands of examples, a bit like how you can recognise a friend's face without measuring
-> it. We also gave it a head start by using a model already trained to understand general
-> photos, and then taught it Vilnius specifically. It has about 11 million internal
-> settings that it tuned by itself during learning.
+> Second, two real models, as our lecturer suggested. The first is a CNN — a program that
+> learns visual patterns, the shapes of buildings, roofs, windows, how green a street is,
+> from thousands of examples. The second, more advanced one is a transformer: it cuts the
+> photo into small patches and lets every patch "look at" every other patch, so it can
+> combine clues from different parts of the photo. Both got a head start from models already
+> trained on general photos, and then we taught them Vilnius. The transformer, which our app
+> uses, has about 27 million internal settings it tuned by itself.
+> We also tripled our photo collection — up to 3,000 photos per district instead of 900 —
+> because these models learn better from more examples.
 > The most important part is how we tested it fairly. We divided the city into 500-metre
 > squares and used whole squares either for learning or for testing — never both. So it's
 > always tested on completely different streets from the ones it learned on. That's like
-> making sure a student never sees the exam questions in advance. We tested on just over a
-> thousand photos it had never seen."
+> making sure a student never sees the exam questions in advance. We tested on about
+> 2,400 photos it had never seen."
 
 ### ▶ Slide 4 — Results and five failures  (~70 seconds)
-`[ON SCREEN]` Two big numbers (32% and 48%), the "worth it?" line, and the table of 5 failures.
+`[ON SCREEN]` Two big numbers (34% and 60%), the "worth it?" line, and the table of 5 failures.
 
 **SAY:**
 > "Here are the results, measured on those unseen streets.
-> The simple yardstick got the district right 32% of the time. Our model got it right 48%
-> of the time — and the correct district was in its top three guesses 75% of the time. For
-> comparison, blind guessing would be right about 13%. So the model is clearly worth it: for
-> a city worker, three times out of four the right office is already on the shortlist.
+> The simple yardstick got the district right 34% of the time. Our transformer got it right
+> 60% of the time — and the correct district was in its top three guesses 86% of the time.
+> The CNN got 57%, and the same CNN trained on our old, smaller photo collection only 45% —
+> so more photos alone added 11 points. For comparison, blind guessing would be right about
+> 13%. So the model is clearly worth it: for a city worker, more than four times out of five
+> the right office is already on the shortlist.
 > We also looked honestly at where it fails. Here are five real mistakes: two identical
-> apartment-block districts it mixed up; a photo near a border that looks like the
-> neighbouring area; a washed-out, overcast road; a near-black night photo; and a shot
-> inside a tunnel. What they all share is simple — in each one, there's nothing in the
+> apartment-block districts it mixed up; a central avenue that looks just like the Old Town
+> next door; an over-exposed sunny photo; a night photo from a car's dashboard camera; and a
+> shot inside a tunnel. What they all share is simple — in each one, there's nothing in the
 > picture that actually tells the two districts apart, so even a person would struggle.
 > And one surprise: we expected the Soviet-era apartment blocks to be hardest because they
 > look so similar. In fact they were the *easiest* — their look is so consistent that it's
@@ -171,9 +176,18 @@ Keep answers to 1–2 sentences. These are the ones most likely to come up.
   No. It doesn't memorise streets. It learned the general *look* of each district from
   thousands of examples, and matches a new photo to the closest look.
 
-- **"Why is 48% good? That's less than half."**
-  Because the honest baseline is 32% and blind guessing is 13%, and because the right answer
-  is in the top three 75% of the time — which is what matters for routing to an office.
+- **"Why is 60% good? That's not that high."**
+  Because the honest baseline is 34% and blind guessing is 13%, and because the right answer
+  is in the top three 86% of the time — which is what matters for routing to an office.
+
+- **"What's the difference between the CNN and the transformer?"**
+  The CNN looks at small neighbourhoods of the photo and builds up; the transformer lets
+  every part of the photo look at every other part, so it can combine distant clues. On our
+  test photos the transformer won, 60% vs 57%.
+
+- **"Did more photos really help?"**
+  Yes. The same CNN trained on 900 photos per district scored 45%; trained on up to 3,000
+  per district it scored 57%, measured on exactly the same test photos.
 
 - **"Why compare to a simple model at all?"**
   To prove the complex model earns its keep. If the simple one did just as well, the extra
@@ -214,10 +228,11 @@ Keep answers to 1–2 sentences. These are the ones most likely to come up.
 | Don't say | Say instead |
 |---|---|
 | neural network / CNN / ResNet-18 | "a program that's good at recognising patterns in images" |
+| transformer / Swin-T / attention | "a newer kind of image program where every part of the photo looks at every other part" |
 | model | "the tool" or "the program" |
 | training the model | "teaching it from examples" |
 | dataset | "our collection of photos" |
-| parameters (11 million) | "internal settings it tuned by itself" |
+| parameters (11 / 27 million) | "internal settings it tuned by itself" |
 | pretrained / fine-tuned | "we gave it a head start, then taught it Vilnius" |
 | baseline | "a simple method we use as a yardstick" |
 | accuracy / top-1 | "how often it gets the exact district right" |
@@ -248,5 +263,5 @@ Keep answers to 1–2 sentences. These are the ones most likely to come up.
       show the three guesses and the map.
 - [ ] End on the app slide with a clear "thank you."
 
-**The two numbers to never forget:** simple yardstick **32%**, our model **48%** — and the
-right answer is in the top three **75%** of the time.
+**The two numbers to never forget:** simple yardstick **34%**, our model **60%** — and the
+right answer is in the top three **86%** of the time.

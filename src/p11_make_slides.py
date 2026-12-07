@@ -50,9 +50,12 @@ def set_lines(shape, lines):
                     extra._r.getparent().remove(extra._r)
             else:
                 p.add_run().text = line
-        else:
+        else:  # extra line: same font size as the first line
             p = tf.add_paragraph()
-            p.add_run().text = line
+            r = p.add_run()
+            r.text = line
+            if paras[0].runs:
+                r.font.size = paras[0].runs[0].font.size
     # clear any leftover paragraphs
     for j in range(len(lines), len(paras)):
         p = paras[j]
@@ -300,14 +303,14 @@ def add_failures_table(slide, failures, left, top, width, height):
         cell.text_frame.paragraphs[0].runs[0].font.bold = True
     cat_label = {
         "soviet_lookalike": "Soviet blocks", "border": "near border",
-        "winter_weather": "snow/overcast", "night_dark": "dark/blur",
+        "washed_out": "glare / snow", "night_dark": "night / blur",
         "uninformative": "plain frame", "confident_error": "confident miss",
     }
-    short_why = {
-        "soviet_lookalike": "Identical panel-block facades in both districts.",
-        "border": "Plaza looks like the Old Town across the river.",
-        "winter_weather": "Washed-out wide road, no historic detail.",
-        "night_dark": "Near-black night frame, only headlights.",
+    short_why = {  # one line each; the long reasons are in failures.json / README
+        "soviet_lookalike": "Same panel-block courtyard look in both districts.",
+        "border": "Avenue next to the Old Town looks just like it.",
+        "washed_out": "Over-exposed; the facade looks like the centre.",
+        "night_dark": "Night dashcam frame: only lamps and dashboard.",
         "uninformative": "Tunnel interior — no street or skyline.",
         "confident_error": "No distinguishing cue in the frame.",
     }
@@ -324,15 +327,21 @@ def add_failures_table(slide, failures, left, top, width, height):
 
 
 def export_pdf():
+    """LibreOffice if installed, otherwise PowerPoint (Windows)."""
     import subprocess
-    try:
-        subprocess.run(
-            ["soffice", "--headless", "--convert-to", "pdf", "--outdir",
-             str(C.DOCS), str(OUT_PPTX)], check=True, timeout=180,
-            capture_output=True)
-        print(f"[p11] wrote {OUT_PDF}")
-    except Exception as e:  # noqa: BLE001
-        print(f"[p11] PDF export failed: {e} (human-only step D)")
+    powerpoint = (  # 32 = PDF format
+        "$p = New-Object -ComObject PowerPoint.Application; "
+        f"$d = $p.Presentations.Open('{OUT_PPTX}', $true, $false, $false); "
+        f"$d.SaveAs('{OUT_PDF}', 32); $d.Close(); $p.Quit()")
+    for cmd in (["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(C.DOCS), str(OUT_PPTX)],
+                ["powershell", "-NoProfile", "-Command", powerpoint]):
+        try:
+            subprocess.run(cmd, check=True, timeout=180, capture_output=True)
+            print(f"[p11] wrote {OUT_PDF}")
+            return
+        except Exception:  # noqa: BLE001
+            continue
+    print("[p11] PDF export failed: install LibreOffice or export from PowerPoint by hand")
 
 
 if __name__ == "__main__":
