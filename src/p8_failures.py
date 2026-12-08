@@ -112,7 +112,8 @@ def main():
         # top3
         order = np.argsort(-probs)[:3]
         top3 = [(classes[i], float(probs[i])) for i in order]
-        overlay = C.overlay_cam(img.resize((img_size, img_size)), heat)
+        h, w = img_size
+        overlay = C.overlay_cam(img.resize((w, h)), heat)
         panel_path = C.RESULTS / "failures" / f"f{n}.png"
         draft = draft_reason(cat, row.true, row.pred)
         make_panel(img, overlay, top3, row.true, row.pred, cat, panel_path)

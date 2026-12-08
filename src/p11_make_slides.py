@@ -207,14 +207,14 @@ def main():
                "Why: the simple linear model we must beat"])
     n_params = metrics["cnn"]["train"]["n_params"]
     set_lines(find(models, "Our model text"),
-              ["CNN: ResNet-18, pretrained, fine-tuned on Vilnius",
+              ["CNN: ConvNeXt-T, pretrained, fine-tuned on Vilnius",
                "Why it fits: photos are grids of pixels; a CNN learns facades, roofs, windows",
                f"Size: {n_params/1e6:.1f} million parameters"])
     set_lines(find(models, "Step 1 text"),
               ["Split", "70% train / 15% val / 15% test — by 500 m map squares"])
-    im = metrics["cnn"]["train"]["img_size"]
+    h, w = metrics["cnn"]["train"]["img_size"]
     set_lines(find(models, "Step 2 text"),
-              ["Settings", "≤15 epochs, AdamW, lr 1e-4 CNN / 5e-5 transformer"])
+              ["Settings", f"whole photo {h}×{w} px, ≤15 epochs, AdamW, lr 1e-4 CNN / 5e-5 transformer"])
     set_lines(find(models, "Step 3 text"),
               ["Test", f"{n_test} photos from streets never seen in training"])
 
@@ -317,7 +317,7 @@ def add_failures_table(slide, failures, left, top, width, height):
     for i, f in enumerate(failures, 1):
         vals = [cat_label.get(f["category"], f["category"]),
                 f["predicted"], f["correct"],
-                short_why.get(f["category"], f["reason"][:50])]
+                f.get("short") or short_why.get(f["category"], f["reason"][:50])]
         for j, v in enumerate(vals):
             cell = tbl.cell(i, j)
             cell.text = str(v)

@@ -48,21 +48,33 @@ def main():
                 f"{te['macro_f1']:.3f} | {n_params:,} |\n")
     res_table = ("| Model | Test top-1 | Test top-3 | Macro-F1 | Parameters |\n"
                  "|---|---|---|---|---|\n" + row("Logistic regression (baseline)", base, base["n_params"]))
-    if "cnn_cap900" in m:
-        res_table += row("ResNet-18 CNN, old data (900 photos/district)", m["cnn_cap900"]["test"],
-                         cnn["train"]["n_params"])
-    res_table += row("ResNet-18 CNN", cnn["test"], cnn["train"]["n_params"])
+    old = m.get("cnn_resnet18")  # earlier, smaller CNN: 3,000 photos/district, centre square
+    if "cnn_cap900" in m and old:
+        res_table += row("ResNet-18 CNN, first version (900 photos/district, centre square)",
+                         m["cnn_cap900"]["test"], old["train"]["n_params"])
+    if old:
+        res_table += row("ResNet-18 CNN (3,000 photos/district, centre square)", old["test"],
+                         old["train"]["n_params"])
+    res_table += row("ConvNeXt-T CNN", cnn["test"], cnn["train"]["n_params"])
     if tfm:
         res_table += row("Swin-T transformer", tfm["test"], tfm["train"]["n_params"])
     res_table = res_table.replace(f"| {C.ARCH_NAME[app]} |", f"| **{C.ARCH_NAME[app]} (app model)** |")
 
     more_data = ""
-    if "cnn_cap900" in m:
-        old1, new1 = m["cnn_cap900"]["test"]["test_top1"], cnn["test"]["test_top1"]
-        more_data = (f"**Did more photos help?** The same ResNet-18 recipe trained on the old 900-photo "
-                     f"dataset scores {old1:.1%} on these test photos; trained on the new "
-                     f"{n_total:,}-photo dataset it scores {new1:.1%} "
-                     f"({(new1 - old1) * 100:+.1f} percentage points).")
+    if "cnn_cap900" in m and old:
+        old1, new1 = m["cnn_cap900"]["test"]["test_top1"], old["test"]["test_top1"]
+        more_data = (f"**Did more photos help?** Yes. The same ResNet-18 recipe scores {old1:.1%} on these "
+                     f"test photos with 900 photos per district and {new1:.1%} with 3,000 "
+                     f"({(new1 - old1) * 100:+.1f} points). The final models also use every training "
+                     f"photo in the training squares and see the whole wide photo instead of a centre "
+                     f"square (which cut off ~40% of it).")
+
+    # overfitting: the same model on photos it trained on vs. photos from new streets
+    deep = [k for k in ("cnn", "transformer") if k in m and "train_top1_sample" in m[k]["test"]]
+    names = {"cnn": C.ARCH_NAME["convnext_t"], "transformer": C.ARCH_NAME["swin_t"]}
+    overfit_table = ("| Model | Photos it trained on | Photos from new streets (test) |\n|---|---|---|\n"
+                     + "".join(f"| {names[k]} | {m[k]['test']['train_top1_sample']:.1%} | "
+                               f"{m[k]['test']['test_top1']:.1%} |\n" for k in deep))
 
     # failures section
     fail_rows = []
@@ -98,7 +110,7 @@ def main():
     keys = ["cnn"] + (["transformer"] if tfm else [])
     settings = [
         ("Pretrained on", lambda t: "ImageNet"),
-        ("Image size", lambda t: f"{t['img_size']}px"),
+        ("Image size", lambda t: "{} x {} px (whole photo)".format(*t["img_size"])),
         ("Batch size", lambda t: str(t["batch"])),
         ("Stage 1 (head only)", lambda t: f"{t['stage1_epochs']} epochs, lr {t['lr_head']}"),
         ("Stage 2 (fine-tune all)",
@@ -107,8 +119,8 @@ def main():
         ("Class weights (imbalance)", lambda t: "yes" if t["class_weights_used"] else "no"),
         ("Best val top-1", lambda t: f"{t['best_val_top1']:.1%}"),
     ]
-    names = ["ResNet-18 CNN", "Swin-T transformer"][:len(keys)]
-    train_table = "| Setting | " + " | ".join(names) + " |\n|---|" + "---|" * len(keys) + "\n"
+    cols = [names[k] for k in keys]
+    train_table = "| Setting | " + " | ".join(cols) + " |\n|---|" + "---|" * len(keys) + "\n"
     for label, fmt in settings:
         train_table += f"| {label} | " + " | ".join(fmt(m[k]["train"]) for k in keys) + " |\n"
 
@@ -124,7 +136,7 @@ def main():
         chance=f"{base['random_chance']:.1%}", majority=f"{base['majority_acc']:.1%}",
         cnn_params_m=f"{cnn['train']['n_params']/1e6:.1f}",
         tfm_params_m=f"{tfm['train']['n_params']/1e6:.1f}" if tfm else "n/a",
-        main_name=C.ARCH_NAME[app], more_data=more_data,
+        main_name=C.ARCH_NAME[app], more_data=more_data, overfit_table=overfit_table,
         smallest=smallest, smallest_n=int(counts.loc[smallest, "total"]),
     )
     (C.ROOT / "README.md").write_text(md, encoding="utf-8")
@@ -167,9 +179,11 @@ See §7.
   polygon it falls inside. No manual labelling.
 - **Filters (usable photo):** not a panorama; captured 2015 or later; lies **>100 m
   inside** its district border (so border photos don't leak between classes).
-- **Balance:** at most 3,000 photos per district (first version: 900). Final dataset:
-  **{n_total:,} photos**, {K} classes. The smallest district, {smallest}, has only
-  {smallest_n:,} photos, so training gives its photos extra weight (class weights).
+- **Size:** validation and test get at most 450 photos per district each; training uses
+  every usable photo in the training squares (first version: 900 photos per district in
+  total). Final dataset: **{n_total:,} photos**, {K} classes. The smallest district,
+  {smallest}, has only {smallest_n:,} photos, so training gives its photos extra weight
+  (class weights).
 
 | District | Train | Val | Test | Total |
 |---|---|---|---|---|
@@ -187,9 +201,12 @@ because it is measured only on other streets.
 - **Baseline — logistic regression on pixels.** Each image is shrunk to 32×32 RGB and
   flattened to 3,072 numbers; a linear model learns one weight per pixel per class.
   It is the simple model we must beat.
-- **CNN — ResNet-18.** A convolutional neural network slides small learned filters
+- **CNN — ConvNeXt-T (tiny).** A convolutional neural network slides small learned filters
   over the image, building up from edges to textures to whole objects (facades, roofs,
-  windows). About **{cnn_params_m} million parameters**.
+  windows). ConvNeXt is a modern CNN (2022) that borrows training ideas from transformers
+  but is still all convolutions. About **{cnn_params_m} million parameters** — the same
+  size as Swin-T, so the CNN-vs-transformer comparison is fair. (Our first CNN was the
+  smaller ResNet-18; it is kept in the results table for comparison.)
 - **Transformer — Swin-T (Swin Transformer, tiny).** It cuts the image into small patches
   and uses *attention*: every patch looks at the other patches and decides which ones
   matter, so it can relate e.g. a roof line to a street layout far away in the image.
@@ -197,7 +214,9 @@ because it is measured only on other streets.
   **{tfm_params_m} million parameters**.
 - Both start from weights **pretrained on ImageNet** (1.2M general photos) and are
   **fine-tuned** on Vilnius with the same two-stage recipe — standard and allowed; the
-  models still learn Vilnius from our labels. The app uses the one with the higher
+  models still learn Vilnius from our labels. Street photos are wide (mostly 16:9), so
+  both see the **whole photo** squeezed to 224×384 pixels rather than a 224×224 centre
+  square that would cut off the sides. The app uses the one with the higher
   **validation** score ({main_name}), so the test set never influences any choice.
 
 ## 5. Training and results
@@ -208,6 +227,16 @@ because it is measured only on other streets.
 For context: random chance is {chance} and always-guess-the-biggest-class is {majority}.
 
 {more_data}
+
+**Overfitting, measured.** The same models score almost perfectly on photos they trained
+on, but much lower on photos from new streets:
+
+{overfit_table}
+So the models do memorise their training photos. The test score is still honest: test
+photos come from separate 500 m squares that were never used for training or for any
+choice, and validation accuracy levelled off rather than falling, so early stopping kept
+the best version. To shrink the gap we used more training photos, augmentation, label
+smoothing, weight decay and stochastic depth (randomly skipping layers while training).
 
 **Is the {main_name} worth it?** {worth}
 
@@ -248,8 +277,8 @@ python src/p2_coverage.py        # Mapillary coverage + class choice
 python src/p3_select_split.py    # leakage-safe split
 python src/p4_download.py        # download images
 python src/p5_baseline.py        # logistic regression
-python src/p6_train.py --arch resnet18   # CNN
-python src/p6_train.py --arch swin_t     # transformer
+python src/p6_train.py --arch convnext_t   # CNN
+python src/p6_train.py --arch swin_t       # transformer
 python src/p7_evaluate.py        # test metrics for all models + look-alikes
 python src/p8_failures.py        # five failures + Grad-CAM
 
@@ -272,7 +301,7 @@ automatically from GPS and OpenStreetMap borders."
 
 **Slide 3 — The models (~70 s).** "Our baseline is logistic regression on 32×32 pixels
 — a straight line through pixel values. Then two deep models, both pretrained on
-ImageNet and fine-tuned on Vilnius: a CNN, ResNet-18 ({cnn_params_m}M parameters), which
+ImageNet and fine-tuned on Vilnius: a CNN, ConvNeXt-T ({cnn_params_m}M parameters), which
 learns visual patterns like facades, roofs and windows with sliding filters, and a
 transformer, Swin-T ({tfm_params_m}M), which uses attention to relate distant parts of
 the photo. We split 70/15/15 by 500 m map squares so no street is in two splits,
@@ -281,7 +310,7 @@ trained for ≤15 epochs with AdamW, and tested on {n_test} photos from unseen s
 **Slide 4 — Results and failures (~70 s).** "On the test set the baseline gets
 {base_top1}, the CNN {cnn_top1} and the transformer {tfm_top1} top-1 accuracy. Our app
 uses the {main_name}: {main_top3} of photos have the right district in the top 3.
-Tripling the photos per district also helped. Here are five real failures: two look-alike panel blocks, a central
+More photos and showing the model the whole wide photo both helped. Here are five real failures: two look-alike panel blocks, a central
 avenue shared by two districts, a glare-washed photo, a night frame and a tunnel. What
 they share: there is no distinguishing cue in the frame, yet the model is still confident."
 
@@ -291,10 +320,11 @@ Take a photo out of the window — we're in Naujamiestis — and the model will 
 ### 17 likely questions
 1. **Why split by area?** So the same street can't appear in both training and test; a
    random split would leak and overstate accuracy.
-2. **Why ResNet-18 and Swin-T?** Our lecturer suggested a CNN as the baseline deep model
-   and a transformer as the advanced one. Both are the small versions of their families
-   ({cnn_params_m}M and {tfm_params_m}M params), fast on a laptop GPU and less likely to
-   overfit {n_total:,} photos than big models.
+2. **Why ConvNeXt-T and Swin-T?** Our lecturer suggested a CNN as the baseline deep model
+   and a transformer as the advanced one. Both are the tiny versions of their families and
+   the same size ({cnn_params_m}M and {tfm_params_m}M params), so the comparison is fair;
+   they are fast on a laptop GPU. We started with the smaller ResNet-18 CNN and switched
+   because ConvNeXt-T scored clearly higher.
 3. **What does "pretrained" mean — is it cheating?** It starts from weights learned on
    ImageNet (general photos). We then fine-tune on Vilnius. It's standard and allowed;
    the model still learns Vilnius from our labels.
@@ -318,8 +348,9 @@ Take a photo out of the window — we're in Naujamiestis — and the model will 
 12. **What would you do with more time?** Add more districts, an "elsewhere" class,
     handheld-only training photos, and seasonal balance.
 13. **Did more data help?** Yes — we raised the cap from 900 to 3,000 photos per district
-    and retrained; the comparison row in the results table measures it on the same test
-    photos. Fabijoniškės has few Mapillary photos, so it got class weights instead.
+    and later let training use every photo in the training squares (test photos stayed
+    exactly the same); the comparison rows in the results table measure it on the same
+    test photos. Fabijoniškės has few Mapillary photos, so it got class weights instead.
 14. **CNN vs transformer — what's the difference?** A CNN looks at small neighbourhoods of
     pixels and builds up; a transformer lets every patch attend to every other patch, so it
     can combine distant clues. Transformers usually need more data, which is one reason we
@@ -331,8 +362,11 @@ Take a photo out of the window — we're in Naujamiestis — and the model will 
     up with each other (see failure 1), but as whole districts they are the easiest.
 16. **Is 0.35 a good "not sure" threshold?** It's a simple cut-off below which we show
     three candidates instead of one; it trades confident mistakes for honest hedging.
-17. **How did you prevent overfitting?** Spatial split, heavy augmentation, label
-    smoothing, weight decay, early stopping on validation, and a small backbone.
+17. **Is it overfitted?** Partly: it scores ~99% on photos it trained on and much less on
+    new streets (table in §5). The test score is honest because test streets were never
+    used for training or choices. Against overfitting we used the spatial split, more
+    photos, heavy augmentation, label smoothing, weight decay, stochastic depth and early
+    stopping on validation.
 
 ## 11. Glossary
 - **Epoch** — one full pass over the training data.

@@ -59,7 +59,9 @@ CRS_LKS94 = "EPSG:3346"  # metric, Lithuania
 
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
-IMG_SIZE = 224
+# (height, width). Street photos are wide (mostly 16:9), so the model sees the whole photo
+# instead of a 224x224 centre square that cut off ~40% of it. An int means the old square crop.
+IMG_SIZE = (224, 384)
 
 SEED = 42
 
@@ -94,11 +96,16 @@ def get_device(log: bool = True):
 # ---------------------------------------------------------------------------
 # Transforms
 # ---------------------------------------------------------------------------
-def train_transforms(img_size: int = IMG_SIZE):
+def train_transforms(img_size=IMG_SIZE):
     from torchvision import transforms as T
 
+    if isinstance(img_size, int):  # square crop (older models)
+        crop = T.RandomResizedCrop(img_size, scale=(0.5, 1.0))
+    else:  # (height, width): random crops keep roughly the wide shape of the photo
+        h, w = img_size
+        crop = T.RandomResizedCrop((h, w), scale=(0.5, 1.0), ratio=(0.8 * w / h, 1.2 * w / h))
     return T.Compose([
-        T.RandomResizedCrop(img_size, scale=(0.5, 1.0)),
+        crop,
         T.RandomHorizontalFlip(),
         T.ColorJitter(0.3, 0.3, 0.3, 0.05),
         T.RandomGrayscale(p=0.05),
@@ -108,12 +115,15 @@ def train_transforms(img_size: int = IMG_SIZE):
     ])
 
 
-def eval_transforms(img_size: int = IMG_SIZE):
+def eval_transforms(img_size=IMG_SIZE):
     from torchvision import transforms as T
 
+    if isinstance(img_size, int):  # square centre crop (older models)
+        resize = [T.Resize(int(img_size * 256 / 224)), T.CenterCrop(img_size)]
+    else:  # (height, width): the whole photo, nothing cut off
+        resize = [T.Resize(tuple(img_size))]
     return T.Compose([
-        T.Resize(int(img_size * 256 / 224)),
-        T.CenterCrop(img_size),
+        *resize,
         T.ToTensor(),
         T.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])
@@ -123,9 +133,11 @@ def eval_transforms(img_size: int = IMG_SIZE):
 # Models: "resnet18" = the CNN, "swin_t" = the transformer (Swin-Tiny).
 # Both come from torchvision, pretrained on ImageNet; only the last layer changes.
 # ---------------------------------------------------------------------------
-ARCHS = ["resnet18", "swin_t"]
-METRIC_KEY = {"resnet18": "cnn", "swin_t": "transformer"}   # key in results/metrics.json
-ARCH_NAME = {"resnet18": "ResNet-18 CNN", "swin_t": "Swin-T transformer"}
+ARCHS = ["resnet18", "convnext_t", "swin_t"]
+# Key in results/metrics.json. ConvNeXt-T is "the CNN" (same size as Swin-T: a fair match);
+# ResNet-18 is the older, smaller CNN kept for comparison.
+METRIC_KEY = {"resnet18": "cnn_resnet18", "convnext_t": "cnn", "swin_t": "transformer"}
+ARCH_NAME = {"resnet18": "ResNet-18 CNN", "convnext_t": "ConvNeXt-T CNN", "swin_t": "Swin-T transformer"}
 
 
 def model_path(arch: str = "resnet18") -> Path:
@@ -142,19 +154,38 @@ def build_model(num_classes: int, arch: str = "resnet18", pretrained: bool = Tru
     elif arch == "swin_t":
         net = models.swin_t(weights="IMAGENET1K_V1" if pretrained else None)
         net.head = nn.Linear(net.head.in_features, num_classes)
+        more_stochastic_depth(net, 1.5)  # 0.2 -> 0.3
+    elif arch == "convnext_t":
+        net = models.convnext_tiny(weights="IMAGENET1K_V1" if pretrained else None)
+        net.classifier[2] = nn.Linear(net.classifier[2].in_features, num_classes)
+        more_stochastic_depth(net, 2.0)  # 0.1 -> 0.2
     else:
         raise ValueError(f"unknown arch {arch!r}, pick one of {ARCHS}")
     return net
 
 
+def more_stochastic_depth(net, factor: float) -> None:
+    """Stochastic depth = randomly skip whole layers while training, against overfitting
+    (both models scored ~99% on their own training photos). No effect at prediction time."""
+    from torchvision.ops import StochasticDepth
+
+    for m in net.modules():
+        if isinstance(m, StochasticDepth):
+            m.p *= factor
+
+
 def head_of(model):
     """The final (replaced) layer — trained alone in stage 1."""
-    return model.fc if hasattr(model, "fc") else model.head
+    if hasattr(model, "fc"):
+        return model.fc
+    return model.classifier[2] if hasattr(model, "classifier") else model.head
 
 
 def cam_layer(model):
     """Last spatial feature map, shaped (B, C, H, W), for Grad-CAM."""
-    return model.layer4 if hasattr(model, "layer4") else model.permute
+    if hasattr(model, "layer4"):
+        return model.layer4
+    return model.features if hasattr(model, "classifier") else model.permute
 
 
 def count_params(model) -> int:

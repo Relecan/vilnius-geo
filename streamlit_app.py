@@ -33,8 +33,8 @@ st.set_page_config(page_title="Kur čia?", page_icon="📍", layout="centered")
 
 
 # --------------------------------------------------------------------------- model
-ARCH_NAME = {"resnet18": "ResNet-18 CNN", "swin_t": "Swin-T transformer"}
-METRIC_KEY = {"resnet18": "cnn", "swin_t": "transformer"}
+ARCH_NAME = {"resnet18": "ResNet-18 CNN", "convnext_t": "ConvNeXt-T CNN", "swin_t": "Swin-T transformer"}
+METRIC_KEY = {"resnet18": "cnn_resnet18", "convnext_t": "cnn", "swin_t": "transformer"}
 
 
 @st.cache_resource
@@ -46,6 +46,9 @@ def load_model(arch: str):
     if arch == "swin_t":
         net = torchvision.models.swin_t(weights=None)
         net.head = torch.nn.Linear(net.head.in_features, n)
+    elif arch == "convnext_t":
+        net = torchvision.models.convnext_tiny(weights=None)
+        net.classifier[2] = torch.nn.Linear(net.classifier[2].in_features, n)
     else:
         net = torchvision.models.resnet18(weights=None)
         net.fc = torch.nn.Linear(net.fc.in_features, n)
@@ -68,12 +71,11 @@ def load_metrics():
     return {}
 
 
-def preprocess(img: Image.Image, size: int) -> torch.Tensor:
+def preprocess(img: Image.Image, size) -> torch.Tensor:
+    """Same as training: squeeze the whole photo to [height, width]."""
     img = ImageOps.exif_transpose(img).convert("RGB")
-    resize = int(size * 256 / 224)
-    img = img.resize((resize, resize), Image.BILINEAR)
-    left = (resize - size) // 2
-    img = img.crop((left, left, left + size, left + size))
+    h, w = size
+    img = img.resize((w, h), Image.BILINEAR)
     a = np.asarray(img, dtype=np.float32) / 255.0
     a = (a - IMAGENET_MEAN) / IMAGENET_STD
     return torch.tensor(a.transpose(2, 0, 1), dtype=torch.float32).unsqueeze(0)
@@ -88,7 +90,8 @@ def grad_cam(net, x, class_idx):
     def bwd(m, gi, go):
         grads["v"] = go[0].detach()
 
-    layer = net.layer4 if hasattr(net, "layer4") else net.permute  # last (B, C, H, W) feature map
+    # last (B, C, H, W) feature map: ResNet layer4 / ConvNeXt features / Swin permute
+    layer = net.layer4 if hasattr(net, "layer4") else net.features if hasattr(net, "classifier") else net.permute
     h1 = layer.register_forward_hook(fwd)
     h2 = layer.register_full_backward_hook(bwd)
     net.zero_grad()

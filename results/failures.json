@@ -5,116 +5,121 @@
       "input_file": "data\\images\\test\\Žirmūnai\\259026189350130.jpg",
       "predicted": "Fabijoniškės",
       "correct": "Žirmūnai",
-      "confidence": 0.98,
+      "confidence": 0.989,
       "category": "soviet_lookalike",
-      "reason": "A plain five-storey Soviet panel block with a tower behind and cars on an inner road — the same courtyard look exists all over Fabijoniškės; the heatmap sits on the tower and block, which are identical in both districts.",
+      "reason": "Soviet-era five-storey panel blocks with a tower block behind: the same building types stand in Fabijoniškės, and the heatmap shows the model fixed on the distant tower.",
       "top3": [
         [
           "Fabijoniškės",
-          0.9799424409866333
+          0.9891331791877747
         ],
         [
           "Naujamiestis",
-          0.009356647729873657
+          0.005638765171170235
         ],
         [
           "Žirmūnai",
-          0.003517663571983576
+          0.001818533637560904
         ]
-      ]
+      ],
+      "short": "Same panel blocks + tower as Fabijoniškės."
     },
     {
       "n": 2,
-      "input_file": "data\\images\\test\\Naujamiestis\\966859767383800.jpg",
+      "input_file": "data\\images\\test\\Naujamiestis\\944753775357350.jpg",
       "predicted": "Senamiestis",
       "correct": "Naujamiestis",
-      "confidence": 0.979,
+      "confidence": 0.964,
       "category": "border",
-      "reason": "A central avenue with bare trees, old lamp posts and pre-war facades: the part of Naujamiestis next to the Old Town looks just like Senamiestis, and the heatmap sits on the street and parked cars, not on any landmark.",
+      "reason": "Ornate 19th-century facades and stone paving like the Old Town: the older streets of Naujamiestis look just like Senamiestis, and the model looked at exactly those facades.",
       "top3": [
         [
           "Senamiestis",
-          0.9791658520698547
+          0.9636824727058411
+        ],
+        [
+          "Fabijoniškės",
+          0.010333223268389702
         ],
         [
           "Naujamiestis",
-          0.015785230323672295
-        ],
-        [
-          "Žvėrynas",
-          0.00229625659994781
+          0.0089294807985425
         ]
-      ]
+      ],
+      "short": "19th-century facades like the Old Town."
     },
     {
       "n": 3,
-      "input_file": "data\\images\\test\\Žvėrynas\\1382337385499314.jpg",
+      "input_file": "data\\images\\test\\Žvėrynas\\1142419199564800.jpg",
       "predicted": "Naujamiestis",
       "correct": "Žvėrynas",
-      "confidence": 0.948,
+      "confidence": 0.902,
       "category": "washed_out",
-      "reason": "An over-exposed sunny frame with a scaffolding-covered building; the heatmap sits on the dense pre-war facade, which looks like central Naujamiestis rather than Žvėrynas's villas and trees.",
+      "reason": "Winter frame with bare trees and a bright, washed-out sky; the model focused on the old plastered building on the left, a type also common in Naujamiestis.",
       "top3": [
         [
           "Naujamiestis",
-          0.9481474161148071
-        ],
-        [
-          "Šnipiškės",
-          0.01310846395790577
+          0.9021424055099487
         ],
         [
           "Žvėrynas",
-          0.012836609035730362
+          0.06239878758788109
+        ],
+        [
+          "Fabijoniškės",
+          0.008591263554990292
         ]
-      ]
+      ],
+      "short": "Winter, washed-out sky; old house like the centre."
     },
     {
       "n": 4,
-      "input_file": "data\\images\\test\\Naujamiestis\\856149721948363.jpg",
+      "input_file": "data\\images\\test\\Pašilaičiai\\114214270733432.jpg",
       "predicted": "Žvėrynas",
-      "correct": "Naujamiestis",
-      "confidence": 0.946,
+      "correct": "Pašilaičiai",
+      "confidence": 0.929,
       "category": "night_dark",
-      "reason": "A night dashcam frame showing only one street lamp, a few lit windows and the car's own dashboard; the heatmap sits on the dashboard, so the confident Žvėrynas guess is essentially blind.",
+      "reason": "Night dash-cam frame through a windscreen: only a lit overpass is visible, with no buildings or other district cues, yet the model is 93% sure.",
       "top3": [
         [
           "Žvėrynas",
-          0.9464359283447266
-        ],
-        [
-          "Naujamiestis",
-          0.01944815367460251
+          0.9287127256393433
         ],
         [
           "Pašilaičiai",
-          0.010370760224759579
+          0.02296419069170952
+        ],
+        [
+          "Antakalnis",
+          0.02149808220565319
         ]
-      ]
+      ],
+      "short": "Night dash-cam: only a lit overpass."
     },
     {
       "n": 5,
-      "input_file": "data\\images\\test\\Pašilaičiai\\1637930418000350.jpg",
-      "predicted": "Šnipiškės",
-      "correct": "Pašilaičiai",
-      "confidence": 0.935,
+      "input_file": "data\\images\\test\\Naujamiestis\\856149721948363.jpg",
+      "predicted": "Žvėrynas",
+      "correct": "Naujamiestis",
+      "confidence": 0.888,
       "category": "uninformative",
-      "reason": "Inside a concrete tunnel: walls, a ceiling and a van at the exit, with no street, facade or skyline; the heatmap sits on the exit, so there is nothing that could identify Pašilaičiai.",
+      "reason": "Dark night dash-cam frame: mostly empty road and windscreen glare, almost nothing to recognise, and the model still guesses with 89% confidence.",
       "top3": [
         [
-          "Šnipiškės",
-          0.935045599937439
+          "Žvėrynas",
+          0.8884374499320984
         ],
         [
           "Naujamiestis",
-          0.01942194625735283
+          0.02858341485261917
         ],
         [
-          "Žvėrynas",
-          0.01556692086160183
+          "Fabijoniškės",
+          0.025424858555197716
         ]
-      ]
+      ],
+      "short": "Dark night road: almost nothing visible."
     }
   ],
-  "common_thread": "All five are confident (94–98%) mistakes where the frame has no cue unique to the true district — a generic panel block, an avenue shared by neighbouring districts, a washed-out facade, a dark dashboard, a tunnel — yet the model commits instead of saying \"not sure\"."
+  "common_thread": "All five are confident mistakes where the frame holds no cue unique to the true district: building types shared with other districts (panel blocks, 19th-century facades) or dark and washed-out frames where almost nothing is visible."
 }

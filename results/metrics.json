@@ -21,7 +21,67 @@
     "random_chance": 0.125,
     "n_test": 2367
   },
-  "cnn": {
+  "cnn_cap900": {
+    "test": {
+      "test_top1": 0.45289395859738063,
+      "test_top3": 0.7515842839036755,
+      "macro_f1": 0.4384573394374554,
+      "per_class_acc": {
+        "Senamiestis": 0.1657142857142857,
+        "Naujamiestis": 0.47333333333333333,
+        "Žvėrynas": 0.3215339233038348,
+        "Šnipiškės": 0.23376623376623376,
+        "Antakalnis": 0.4731457800511509,
+        "Žirmūnai": 0.6040609137055838,
+        "Fabijoniškės": 0.7101449275362319,
+        "Pašilaičiai": 0.7298850574712644
+      },
+      "n_test": 2367,
+      "train_top1_sample": 0.738
+    }
+  },
+  "app_model": "swin_t",
+  "transformer": {
+    "train": {
+      "arch": "swin_t_pretrained",
+      "n_train": 23610,
+      "n_params": 27525506,
+      "img_size": [
+        224,
+        384
+      ],
+      "batch": 32,
+      "stage1_epochs": 2,
+      "stage2_epochs_max": 13,
+      "lr_head": 0.001,
+      "lr_full": 5e-05,
+      "weight_decay": 0.05,
+      "label_smoothing": 0.1,
+      "scheduler": "cosine",
+      "patience": 4,
+      "best_val_top1": 0.7042665108123904,
+      "class_weights_used": true
+    },
+    "test": {
+      "test_top1": 0.6358259400084495,
+      "test_top3": 0.8846641318124208,
+      "macro_f1": 0.6334729343524302,
+      "per_class_acc": {
+        "Senamiestis": 0.4714285714285714,
+        "Naujamiestis": 0.6488888888888888,
+        "Žvėrynas": 0.5663716814159292,
+        "Šnipiškės": 0.474025974025974,
+        "Antakalnis": 0.6879795396419437,
+        "Žirmūnai": 0.6243654822335025,
+        "Fabijoniškės": 0.8478260869565217,
+        "Pašilaičiai": 0.7873563218390804
+      },
+      "n_test": 2367,
+      "train_top1_sample": 0.9786666666666667
+    },
+    "worth_it": "Yes: 64% vs 34% top-1, and 88% of photos have the right district in the top 3."
+  },
+  "cnn_resnet18": {
     "train": {
       "arch": "resnet18_pretrained",
       "n_train": 15745,
@@ -53,63 +113,49 @@
         "Fabijoniškės": 0.7391304347826086,
         "Pašilaičiai": 0.8017241379310345
       },
-      "n_test": 2367
+      "n_test": 2367,
+      "train_top1_sample": 0.9496666666666667
     },
     "worth_it": "Yes: 57% vs 34% top-1, and 82% of photos have the right district in the top 3."
   },
-  "cnn_cap900": {
-    "test": {
-      "test_top1": 0.45289395859738063,
-      "test_top3": 0.7515842839036755,
-      "macro_f1": 0.4384573394374554,
-      "per_class_acc": {
-        "Senamiestis": 0.1657142857142857,
-        "Naujamiestis": 0.47333333333333333,
-        "Žvėrynas": 0.3215339233038348,
-        "Šnipiškės": 0.23376623376623376,
-        "Antakalnis": 0.4731457800511509,
-        "Žirmūnai": 0.6040609137055838,
-        "Fabijoniškės": 0.7101449275362319,
-        "Pašilaičiai": 0.7298850574712644
-      },
-      "n_test": 2367
-    }
-  },
-  "app_model": "swin_t",
-  "transformer": {
+  "cnn": {
     "train": {
-      "arch": "swin_t_pretrained",
-      "n_train": 15745,
-      "n_params": 27525506,
-      "img_size": 224,
+      "arch": "convnext_t_pretrained",
+      "n_train": 23610,
+      "n_params": 27826280,
+      "img_size": [
+        224,
+        384
+      ],
       "batch": 32,
       "stage1_epochs": 2,
       "stage2_epochs_max": 13,
       "lr_head": 0.001,
-      "lr_full": 5e-05,
+      "lr_full": 0.0001,
       "weight_decay": 0.05,
       "label_smoothing": 0.1,
       "scheduler": "cosine",
       "patience": 4,
-      "best_val_top1": 0.6691992986557569,
+      "best_val_top1": 0.6919929865575687,
       "class_weights_used": true
     },
     "test": {
-      "test_top1": 0.5982256020278834,
-      "test_top3": 0.8614279678918462,
-      "macro_f1": 0.5938682206314609,
+      "test_top1": 0.6463878326996197,
+      "test_top3": 0.8411491339247993,
+      "macro_f1": 0.64641886861721,
       "per_class_acc": {
-        "Senamiestis": 0.4085714285714286,
-        "Naujamiestis": 0.64,
-        "Žvėrynas": 0.5014749262536873,
-        "Šnipiškės": 0.43506493506493504,
-        "Antakalnis": 0.6649616368286445,
-        "Žirmūnai": 0.5329949238578681,
-        "Fabijoniškės": 0.8478260869565217,
-        "Pašilaičiai": 0.764367816091954
+        "Senamiestis": 0.4514285714285714,
+        "Naujamiestis": 0.66,
+        "Žvėrynas": 0.6489675516224189,
+        "Šnipiškės": 0.5194805194805194,
+        "Antakalnis": 0.649616368286445,
+        "Žirmūnai": 0.5939086294416244,
+        "Fabijoniškės": 0.8985507246376812,
+        "Pašilaičiai": 0.8045977011494253
       },
-      "n_test": 2367
+      "n_test": 2367,
+      "train_top1_sample": 0.9996666666666667
     },
-    "worth_it": "Yes: 60% vs 34% top-1, and 86% of photos have the right district in the top 3."
+    "worth_it": "Yes: 65% vs 34% top-1, and 84% of photos have the right district in the top 3."
   }
 }

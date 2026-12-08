@@ -25,10 +25,9 @@ BATCH = 32
 STAGE1_EPOCHS = 2
 STAGE2_EPOCHS = 13
 PATIENCE = 4
-EPOCH_BUDGET_S = 8 * 60
 # Stage-2 learning rate / weight decay. Transformers like a smaller lr and more decay.
-LR_FULL = {"resnet18": 1e-4, "swin_t": 5e-5}
-WEIGHT_DECAY = {"resnet18": 1e-4, "swin_t": 0.05}
+LR_FULL = {"resnet18": 1e-4, "convnext_t": 1e-4, "swin_t": 5e-5}
+WEIGHT_DECAY = {"resnet18": 1e-4, "convnext_t": 0.05, "swin_t": 0.05}
 
 
 class ManifestDS(Dataset):
@@ -50,9 +49,9 @@ def loaders(man, classes, img_size):
     tr = ManifestDS(man, "train", classes, C.train_transforms(img_size))
     va = ManifestDS(man, "val", classes, C.eval_transforms(img_size))
     # Each worker is a separate Python process with its own copy of PyTorch: keep the
-    # count low or a 16 GB laptop runs out of memory.
-    return (DataLoader(tr, BATCH, shuffle=True, num_workers=4, persistent_workers=True, pin_memory=True),
-            DataLoader(va, BATCH, shuffle=False, num_workers=2, persistent_workers=True, pin_memory=True))
+    # count low or a 16 GB laptop runs out of memory (4+2 workers once got killed).
+    return (DataLoader(tr, BATCH, shuffle=True, num_workers=3, persistent_workers=True, pin_memory=True),
+            DataLoader(va, BATCH, shuffle=False, num_workers=1, persistent_workers=True, pin_memory=True))
 
 
 def class_weights(man, classes, device):
@@ -108,7 +107,7 @@ def main():
     classes = C.get_classes()
     K = len(classes)
     man = pd.read_csv(C.MANIFEST_PATH, dtype={"id": str})
-    img_size = C.IMG_SIZE
+    img_size = list(C.IMG_SIZE)  # [height, width]
 
     tr_loader, va_loader = loaders(man, classes, img_size)
     model = C.build_model(K, arch, pretrained=True).to(device)
@@ -133,12 +132,6 @@ def main():
         history["train_loss"].append(loss); history["val_top1"].append(v1); history["val_top3"].append(v3)
         print(f"[p6] stage1 ep{ep+1}/{STAGE1_EPOCHS} loss={loss:.3f} val_top1={v1:.3f} "
               f"val_top3={v3:.3f} ({time.time()-t:.0f}s)")
-
-    # If a frozen epoch already blows the budget, shrink to 192 px and reload.
-    if (time.time() - t) > EPOCH_BUDGET_S and img_size == 224:
-        img_size = 192
-        print(f"[p6] epoch over budget -> switching to {img_size}px")
-        tr_loader, va_loader = loaders(man, classes, img_size)
 
     # Stage 2: unfreeze all, cosine decay, early stopping on val top1
     for p in model.parameters():

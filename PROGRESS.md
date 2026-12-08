@@ -102,3 +102,19 @@ Read this first on any restart. Continue from the first unfinished phase.
   save-on-improvement. Windows needed UTF-8 file reads. PDF export via PowerPoint (no LibreOffice).
 - App deployed: https://vilnius-geo-wwec3bxy4xbformhcvrspa.streamlit.app (QR, README, slides updated).
 - Next (before 10 Dec demo): try full-width 224x384 training; val check showed CNN+Swin ensemble + flip only +1.7 pts, so not adopted.
+
+## v3 — whole photo, ConvNeXt CNN, all training photos (8 Dec 2026)
+- Models now see the whole wide photo (224x384) instead of a 224x224 centre square that cut
+  ~40% of each 16:9 photo. Fixed an app bug: the app squashed photos to a square, unlike
+  training; app and training now resize the same way (24/24 identical answers on samples).
+- CNN switched from ResNet-18 (11M) to ConvNeXt-T (28M, same size as Swin-T: fair match).
+- Training now uses every photo in the training squares: 15,745 -> 23,610 training photos.
+  Val (3,422) and test (2,367) are exactly the same photos as before (checked by id).
+- Stochastic depth raised (Swin 0.2->0.3, ConvNeXt 0.1->0.2) against overfitting.
+- Test top-1 / top-3: Swin-T 63.6% / 88.5% (app model, best val 70.4%), ConvNeXt-T 64.6% /
+  84.1% (val 69.2%). Was 59.8% / 86.1%. Intermediate (whole photo, old data): Swin-T 62.0%,
+  ConvNeXt-T 60.1%.
+- Overfitting measured: ~98-100% on training photos vs ~64% on new streets; reported in README.
+- Problems: two training runs were stopped by Claude Code because the laptop ran low on RAM
+  (League of Legends, browser etc. open) -> loader workers cut to 3+1, apps closed.
+- Five failures re-picked by p8 for the new model; reasons rewritten after viewing each image.

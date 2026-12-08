@@ -61,9 +61,9 @@ districts.
 
 5. **What the result means.**
    On streets it had never seen, the simple yardstick got the district right **34% of the
-   time**. Our main model got it right **60% of the time** — and the correct district was in
-   its **top three guesses 86% of the time**. So for a real city worker, more than four out of
-   five times the right office is already on the shortlist. That's genuinely useful, and clearly
+   time**. Our main model got it right **64% of the time** — and the correct district was in
+   its **top three guesses 88% of the time**. So for a real city worker, almost nine out of
+   ten times the right office is already on the shortlist. That's genuinely useful, and clearly
    better than the yardstick.
 
 **The surprise finding (this makes you sound thoughtful).**
@@ -125,8 +125,9 @@ Speak slowly and leave a tiny pause between sentences. The time targets are a gu
 > combine clues from different parts of the photo. Both got a head start from models already
 > trained on general photos, and then we taught them Vilnius. The transformer, which our app
 > uses, has about 27 million internal settings it tuned by itself.
-> We also tripled our photo collection — up to 3,000 photos per district instead of 900 —
-> because these models learn better from more examples.
+> We also collected far more photos — over 29,000 instead of the first 7,000 — because these
+> models learn better from more examples, and we let the model see the whole wide street
+> photo instead of just a square from the middle.
 > The most important part is how we tested it fairly. We divided the city into 500-metre
 > squares and used whole squares either for learning or for testing — never both. So it's
 > always tested on completely different streets from the ones it learned on. That's like
@@ -134,20 +135,21 @@ Speak slowly and leave a tiny pause between sentences. The time targets are a gu
 > 2,400 photos it had never seen."
 
 ### ▶ Slide 4 — Results and five failures  (~70 seconds)
-`[ON SCREEN]` Two big numbers (34% and 60%), the "worth it?" line, and the table of 5 failures.
+`[ON SCREEN]` Two big numbers (34% and 64%), the "worth it?" line, and the table of 5 failures.
 
 **SAY:**
 > "Here are the results, measured on those unseen streets.
 > The simple yardstick got the district right 34% of the time. Our transformer got it right
-> 60% of the time — and the correct district was in its top three guesses 86% of the time.
-> The CNN got 57%, and the same CNN trained on our old, smaller photo collection only 45% —
-> so more photos alone added 11 points. For comparison, blind guessing would be right about
-> 13%. So the model is clearly worth it: for a city worker, more than four times out of five
-> the right office is already on the shortlist.
-> We also looked honestly at where it fails. Here are five real mistakes: two identical
-> apartment-block districts it mixed up; a central avenue that looks just like the Old Town
-> next door; an over-exposed sunny photo; a night photo from a car's dashboard camera; and a
-> shot inside a tunnel. What they all share is simple — in each one, there's nothing in the
+> 64% of the time — and the correct district was in its top three guesses 88% of the time.
+> The CNN was neck and neck at 65%; we use the transformer because it did better on the
+> photos we used for choosing, and its top three is more reliable. Our very first version
+> only got 45%, so more photos and better models added almost 20 points. For comparison,
+> blind guessing would be right about 13%. So the model is clearly worth it: almost nine
+> times out of ten the right office is already on the shortlist.
+> We also looked honestly at where it fails. Here are five real mistakes: apartment blocks
+> that look exactly like another district's; old 19th-century facades that look just like
+> the Old Town next door; a washed-out winter photo; and two dark night photos from a car's
+> dashboard camera. What they all share is simple — in each one, there's nothing in the
 > picture that actually tells the two districts apart, so even a person would struggle.
 > And one surprise: we expected the Soviet-era apartment blocks to be hardest because they
 > look so similar. In fact they were the *easiest* — their look is so consistent that it's
@@ -176,18 +178,25 @@ Keep answers to 1–2 sentences. These are the ones most likely to come up.
   No. It doesn't memorise streets. It learned the general *look* of each district from
   thousands of examples, and matches a new photo to the closest look.
 
-- **"Why is 60% good? That's not that high."**
+- **"Why is 64% good? That's not that high."**
   Because the honest baseline is 34% and blind guessing is 13%, and because the right answer
-  is in the top three 86% of the time — which is what matters for routing to an office.
+  is in the top three 88% of the time — which is what matters for routing to an office.
 
 - **"What's the difference between the CNN and the transformer?"**
   The CNN looks at small neighbourhoods of the photo and builds up; the transformer lets
   every part of the photo look at every other part, so it can combine distant clues. On our
-  test photos the transformer won, 60% vs 57%.
+  test photos they tied (CNN 65%, transformer 64%); the transformer's top three is better
+  (88% vs 84%), so the app uses it.
 
 - **"Did more photos really help?"**
   Yes. The same CNN trained on 900 photos per district scored 45%; trained on up to 3,000
-  per district it scored 57%, measured on exactly the same test photos.
+  per district it scored 57%, measured on exactly the same test photos. Using every photo
+  we had for learning, plus the whole wide photo, pushed it to 64-65%.
+
+- **"Isn't it just memorising?"**
+  Partly — on photos it learned from it's right about 98% of the time, on new streets 64%.
+  That's why we only report the score on streets it never saw, and fought memorising with
+  more photos and training tricks. The 64% is the honest number.
 
 - **"Why compare to a simple model at all?"**
   To prove the complex model earns its keep. If the simple one did just as well, the extra
@@ -232,7 +241,7 @@ Keep answers to 1–2 sentences. These are the ones most likely to come up.
 | model | "the tool" or "the program" |
 | training the model | "teaching it from examples" |
 | dataset | "our collection of photos" |
-| parameters (11 / 27 million) | "internal settings it tuned by itself" |
+| parameters (28 million) | "internal settings it tuned by itself" |
 | pretrained / fine-tuned | "we gave it a head start, then taught it Vilnius" |
 | baseline | "a simple method we use as a yardstick" |
 | accuracy / top-1 | "how often it gets the exact district right" |
@@ -263,5 +272,5 @@ Keep answers to 1–2 sentences. These are the ones most likely to come up.
       show the three guesses and the map.
 - [ ] End on the app slide with a clear "thank you."
 
-**The two numbers to never forget:** simple yardstick **34%**, our model **60%** — and the
-right answer is in the top three **86%** of the time.
+**The two numbers to never forget:** simple yardstick **34%**, our model **64%** — and the
+right answer is in the top three **88%** of the time.

@@ -15,10 +15,15 @@ from PIL import Image  # noqa: E402
 from sklearn.metrics import confusion_matrix, f1_score  # noqa: E402
 
 
+TRAIN_SAMPLE = 3000  # training photos scored to measure overfitting (train vs test gap)
+
+
 @torch.no_grad()
-def predict_test(model, man, classes, device, img_size):
+def predict_test(model, man, classes, device, img_size, split="test"):
     tf = C.eval_transforms(img_size)
-    sub = man[man.split == "test"].reset_index(drop=True)
+    sub = man[man.split == split].reset_index(drop=True)
+    if split == "train":
+        sub = sub.sample(min(TRAIN_SAMPLE, len(sub)), random_state=C.SEED)
     probs, ys, ids = [], [], []
     for _, r in sub.iterrows():
         p = C.ROOT / r["path"]
@@ -51,8 +56,12 @@ def evaluate_model(path, key, man, device, m):
         "per_class_acc": {c: float((pred[y == i] == i).mean()) for i, c in enumerate(classes)},
         "n_test": int(len(y)),
     }
+    # Same model on photos it trained on: a big gap to test = overfitting (memorising).
+    tr_probs, tr_y, _ = predict_test(model, man, classes, device, ckpt.get("img_size", C.IMG_SIZE), "train")
+    m[key]["test"]["train_top1_sample"] = float((tr_probs.argmax(1) == tr_y).mean())
     t = m[key]["test"]
-    print(f"[p7] {key} test top1={t['test_top1']:.3f} top3={t['test_top3']:.3f} macroF1={t['macro_f1']:.3f}")
+    print(f"[p7] {key} test top1={t['test_top1']:.3f} top3={t['test_top3']:.3f} macroF1={t['macro_f1']:.3f} "
+          f"(train photos: {t['train_top1_sample']:.3f})")
     return classes, probs, y, ids
 
 
