@@ -41,7 +41,7 @@ districts.
    View, but open). Each photo still has its GPS location. We took the official Vilnius
    district map from **OpenStreetMap** and simply asked, for each photo, "which district
    does this GPS point fall inside?" — and that became its label. So the computer labelled
-   all the photos by itself. We ended up with about **7,200 photos across 8 districts**.
+   all the photos by itself. We ended up with about **29,400 photos across 8 districts**.
 
 3. **Why we trained a simple model first (the "baseline").**
    Before claiming our clever method is good, we need something dumb to compare against —
@@ -108,7 +108,7 @@ Speak slowly and leave a tiny pause between sentences. The time targets are a gu
 > For the data, we used a free public collection of street photos called Mapillary — think
 > of an open version of Street View. Every photo still knows its own GPS location, so we
 > used the official district map to label each photo automatically. No labelling by hand.
-> That gave us about 7,200 photos across 8 districts."
+> That gave us about 29,400 photos across 8 districts."
 
 ### ▶ Slide 3 — The models  (~70 seconds)
 `[ON SCREEN]` Three cards — "Baseline", "Our model" (CNN) and "Transformer" — and three steps: Split, Settings, Test.
