@@ -169,7 +169,7 @@ def main():
     tf = tb.text_frame
     tf.word_wrap = True
     bullets = [  # (label, text) — keep each to one short line; the talk adds the detail
-        ("Who", "21 district offices + residents"),
+        ("Who", "district offices + residents"),
         ("Why", "photos lose their GPS → sorted by hand"),
         ("Data", f"{n_total:,} photos · {len(classes)} districts · auto-labelled"),
     ]
