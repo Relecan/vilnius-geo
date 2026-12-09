@@ -45,11 +45,7 @@ CSS = """
           color: #A8232B; font-weight: 600;}
 .hero-title {font-family: 'Fraunces', serif; font-weight: 600; font-size: 3.6rem;
              line-height: 1.02; margin: .25rem 0 .5rem; color: #1F1B16;}
-.hero-sub {color: #5C554B; font-size: 1.08rem; max-width: 42rem; margin: 0;}
-.stats {display: flex; gap: .6rem; flex-wrap: wrap; margin: 1.2rem 0 1.4rem;}
-.stat {background: #FFFDF9; border: 1px solid #E0D8CA; border-radius: .8rem; padding: .5rem .95rem;}
-.stat b {display: block; font-family: 'Fraunces', serif; font-size: 1.3rem; font-weight: 600;}
-.stat span {font-size: .76rem; color: #8A8174;}
+.hero-sub {color: #5C554B; font-size: 1.08rem; max-width: 42rem; margin: 0 0 1.6rem;}
 .card {background: #FFFDF9; border: 1px solid #E0D8CA; border-radius: 1rem; padding: 1.4rem 1.5rem;}
 .label {font-size: .74rem; letter-spacing: .14em; text-transform: uppercase;
         color: #8A8174; font-weight: 600;}
@@ -80,7 +76,6 @@ CSS = """
 
 # --------------------------------------------------------------------------- model
 ARCH_NAME = {"resnet18": "ResNet-18 CNN", "convnext_t": "ConvNeXt-T CNN", "swin_t": "Swin-T transformer"}
-METRIC_KEY = {"resnet18": "cnn_resnet18", "convnext_t": "cnn", "swin_t": "transformer"}
 
 
 @st.cache_resource
@@ -211,21 +206,12 @@ def district_map(classes, probs):
 
 
 # --------------------------------------------------------------------------- UI pieces
-def hero(arch: str, metrics: dict, n_classes: int):
-    test = metrics.get(METRIC_KEY[arch], {}).get("test", {})
-    stats = [(str(n_classes), "districts")]
-    if test.get("test_top1"):
-        stats.append((f"{test['test_top1']:.0%}", "right on first guess"))
-    if test.get("test_top3"):
-        stats.append((f"{test['test_top3']:.0%}", "right within top 3"))
-    stats.append((ARCH_NAME[arch].split()[0], ARCH_NAME[arch].split()[-1]))
-    tiles = "".join(f'<div class="stat"><b>{v}</b><span>{k}</span></div>' for v, k in stats)
+def hero():
     st.markdown(
         '<div class="eyebrow">Vilnius · street-photo geolocation</div>'
         '<div class="hero-title">Kur čia?</div>'
         '<p class="hero-sub">Show it a photo of a Vilnius street and it guesses which district '
-        "(seniūnija) it was taken in — from just the buildings, trees and roads in the picture.</p>"
-        f'<div class="stats">{tiles}</div>',
+        "(seniūnija) it was taken in — from just the buildings, trees and roads in the picture.</p>",
         unsafe_allow_html=True,
     )
 
@@ -312,7 +298,7 @@ img_size = ckpt.get("img_size", 224)
 if isinstance(img_size, int):
     img_size = (img_size, img_size)
 
-hero(arch, metrics, len(classes))
+hero()
 image, true_label = pick_photo()
 
 if image is None:
