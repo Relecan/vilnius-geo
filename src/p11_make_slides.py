@@ -248,7 +248,7 @@ def main():
         r.font.size = Pt(18)  # long streamlit URL must fit the card
     set_lines(find(demo, "Link to the code"), [f"Code: {GITHUB_URL}"])
     set_lines(find(demo, "What the audience should do"),
-              ["Try it: snap the street outside (we're in Naujamiestis)"])
+              ["Try it: snap the street outside"])
     for nm in ("Live demo sentence", "QR code caption"):  # template help text, not content
         if find(demo, nm):
             delete_shape(find(demo, nm))
