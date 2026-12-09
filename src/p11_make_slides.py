@@ -124,10 +124,9 @@ def main():
 
     # ---- Slide: The project (Cover) -------------------------------------
     title_sh = find(cover, "Text 1")
-    title_sh.text_frame.paragraphs[0].runs[0].text = \
-        "Kur čia? Guessing the Vilnius district from a street photo"
+    title_sh.text_frame.paragraphs[0].runs[0].text = "Kur čia?"
     for r in title_sh.text_frame.paragraphs[0].runs:
-        r.font.size = Pt(26)  # fit to two lines without overlapping the sentence
+        r.font.size = Pt(54)
     # second "Text 1" is the sentence placeholder
     sent = [sh for sh in cover.shapes if sh.name == "Text 1"][1]
     sent.text_frame.paragraphs[0].runs[0].text = \
@@ -166,22 +165,21 @@ def main():
                 if p.runs:
                     p.runs[0].text = "2"
     # body text
-    tb = problem.shapes.add_textbox(Inches(0.5), Inches(1.4), Inches(5.6), Inches(3.4))
+    tb = problem.shapes.add_textbox(Inches(0.5), Inches(1.6), Inches(5.6), Inches(3.4))
     tf = tb.text_frame
     tf.word_wrap = True
-    bullets = [
-        "Who has it: Vilnius's 21 district offices (seniūnijos) and residents who "
-        "report local problems with photos.",
-        "Why it matters: photos often lose their GPS, so routing them to the right "
-        "office is manual work. A guess from the picture alone can route or shortlist them.",
-        "Bonus: the model's confusions reveal which districts look identical.",
-        f"Our data: {n_total:,} street photos from Mapillary (CC BY-SA), {len(classes)} "
-        "districts, labelled automatically from GPS + OpenStreetMap borders.",
+    bullets = [  # (label, text) — keep each to one short line; the talk adds the detail
+        ("Who", "21 district offices + residents"),
+        ("Why", "photos lose their GPS → sorted by hand"),
+        ("Data", f"{n_total:,} photos · {len(classes)} districts · auto-labelled"),
     ]
-    for i, b in enumerate(bullets):
+    for i, (label, text) in enumerate(bullets):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-        r = p.add_run(); r.text = "• " + b
-        r.font.size = Pt(13)
+        p.space_after = Pt(18)
+        r = p.add_run(); r.text = f"{label}  "
+        r.font.size = Pt(20); r.font.bold = True
+        r = p.add_run(); r.text = text
+        r.font.size = Pt(20)
     # district map image on the right
     dmap = C.RESULTS / "districts_map.png"
     if dmap.exists():
@@ -193,9 +191,9 @@ def main():
     if tfm:  # third card = the transformer
         find(models, "Alternative specification heading").text_frame.paragraphs[0].runs[0].text =             "Transformer"
         set_lines(find(models, "Alternative specification text"),
-                  ["Swin-T (Swin Transformer), pretrained, fine-tuned",
-                   "Why: attention lets every image patch use clues from the whole photo",
-                   f"Size: {tfm['train']['n_params']/1e6:.1f} million parameters"])
+                  ["Swin-T — used in the app",
+                   "Patches look at the whole photo",
+                   f"{tfm['train']['n_params']/1e6:.1f}M parameters"])
     else:
         for nm in ("Alternative specification card", "Alternative specification heading",
                    "Alternative specification text"):
@@ -203,20 +201,20 @@ def main():
             if sh:
                 delete_shape(sh)
     set_lines(find(models, "Baseline text"),
-              ["Logistic regression on 32×32 pixels",
-               "Why: the simple linear model we must beat"])
+              ["Logistic regression",
+               "The simple model to beat"])
     n_params = metrics["cnn"]["train"]["n_params"]
+    find(models, "Our model heading").text_frame.paragraphs[0].runs[0].text = "CNN"
     set_lines(find(models, "Our model text"),
-              ["CNN: ConvNeXt-T, pretrained, fine-tuned on Vilnius",
-               "Why it fits: photos are grids of pixels; a CNN learns facades, roofs, windows",
-               f"Size: {n_params/1e6:.1f} million parameters"])
+              ["ConvNeXt-T",
+               "Learns facades, roofs, windows",
+               f"{n_params/1e6:.1f}M parameters"])
     set_lines(find(models, "Step 1 text"),
-              ["Split", "70% train / 15% val / 15% test — by 500 m map squares"])
-    h, w = metrics["cnn"]["train"]["img_size"]
+              ["Split", "70 / 15 / 15 by map squares"])
     set_lines(find(models, "Step 2 text"),
-              ["Settings", f"whole photo {h}×{w} px, ≤15 epochs, AdamW, lr 1e-4 CNN / 5e-5 transformer"])
+              ["Settings", "≤15 epochs, lr 1e-4 / 5e-5"])
     set_lines(find(models, "Step 3 text"),
-              ["Test", f"{n_test} photos from streets never seen in training"])
+              ["Test", f"{n_test:,} photos, unseen streets"])
 
     # ---- Slide: Results and five failures ------------------------------
     delete_shape(find(results, "Tip: delete this line"))
@@ -225,15 +223,12 @@ def main():
     find(results, "Model number").text_frame.paragraphs[0].runs[0].text = \
         f"{main['test_top1']:.0%}"
     find(results, "Model label").text_frame.paragraphs[0].runs[0].text =         "Our model (" + C.ARCH_NAME[app].split()[0] + ")"
-    others = [f"{C.ARCH_NAME[a]} {metrics[C.METRIC_KEY[a]]['test']['test_top1']:.0%}"
-              for a in C.ARCHS if a != app and C.METRIC_KEY[a] in metrics]
+    cnn_top1 = metrics["cnn"]["test"]["test_top1"]
     set_lines(find(results, "How the result was measured"),
-              [f"Measured as: top-1 accuracy on {n_test} test photos"
-               + (f" (also tried: {', '.join(others)})" if others else ""),
-               f"Worth it? {metrics[C.METRIC_KEY[app]]['worth_it']}"])
+              [f"Accuracy on {n_test:,} test photos · CNN {cnn_top1:.0%}",
+               f"Worth it? Yes — top 3 is right {main['test_top3']:.0%} of the time"])
     set_lines(find(results, "What the failures have in common"),
-              ["What the five share: nothing in the frame separates the true "
-               "district from the one the model picked."])
+              ["Common thread: nothing in the photo tells the two districts apart."])
     # replace the placeholder card with a real table
     ph = find(results, "Five failures table")
     left, top, width, height = ph.left, ph.top, ph.width, ph.height
@@ -248,7 +243,10 @@ def main():
         r.font.size = Pt(18)  # long streamlit URL must fit the card
     set_lines(find(demo, "Link to the code"), [f"Code: {GITHUB_URL}"])
     set_lines(find(demo, "What the audience should do"),
-              ["Try it: take a photo out of the window — we're in Naujamiestis."])
+              ["Try it: snap the street outside (we're in Naujamiestis)"])
+    for nm in ("Live demo sentence", "QR code caption"):  # template help text, not content
+        if find(demo, nm):
+            delete_shape(find(demo, nm))
     qr = C.DOCS / "qr.png"
     if qr.exists():
         qarea = find(demo, "QR code area")
@@ -291,39 +289,37 @@ def add_failures_table(slide, failures, left, top, width, height):
     cols = 4
     gf = slide.shapes.add_table(rows, cols, left, top, width, height)
     tbl = gf.table
-    tbl.columns[0].width = Inches(1.9)
-    tbl.columns[1].width = Inches(1.9)
-    tbl.columns[2].width = Inches(1.9)
-    tbl.columns[3].width = Inches(3.3)
-    headers = ["Input (type)", "Model said", "Correct", "Why"]
+    for j, w in enumerate((2.0, 2.0, 2.0, 3.0)):
+        tbl.columns[j].width = Inches(w)
+    headers = ["Photo", "Model said", "Correct", "Why"]
     for j, h in enumerate(headers):
         cell = tbl.cell(0, j)
         cell.text = h
-        cell.text_frame.paragraphs[0].runs[0].font.size = Pt(10)
+        cell.text_frame.paragraphs[0].runs[0].font.size = Pt(13)
         cell.text_frame.paragraphs[0].runs[0].font.bold = True
     cat_label = {
-        "soviet_lookalike": "Soviet blocks", "border": "near border",
-        "washed_out": "glare / snow", "night_dark": "night / blur",
-        "uninformative": "plain frame", "confident_error": "confident miss",
+        "soviet_lookalike": "Soviet blocks", "border": "Old facades",
+        "washed_out": "Winter glare", "night_dark": "Night",
+        "uninformative": "Night, empty", "confident_error": "Confident miss",
     }
-    short_why = {  # one line each; the long reasons are in failures.json / README
-        "soviet_lookalike": "Same panel-block courtyard look in both districts.",
-        "border": "Avenue next to the Old Town looks just like it.",
-        "washed_out": "Over-exposed; the facade looks like the centre.",
-        "night_dark": "Night dashcam frame: only lamps and dashboard.",
-        "uninformative": "Tunnel interior — no street or skyline.",
-        "confident_error": "No distinguishing cue in the frame.",
+    short_why = {  # a few words each; the long reasons are in failures.json / README
+        "soviet_lookalike": "Same blocks in both",
+        "border": "Looks like the Old Town",
+        "washed_out": "Washed-out, centre-like",
+        "night_dark": "Only an overpass",
+        "uninformative": "Almost nothing visible",
+        "confident_error": "No clue in the frame",
     }
     for i, f in enumerate(failures, 1):
         vals = [cat_label.get(f["category"], f["category"]),
                 f["predicted"], f["correct"],
-                f.get("short") or short_why.get(f["category"], f["reason"][:50])]
+                short_why.get(f["category"]) or f.get("short") or f["reason"][:40]]
         for j, v in enumerate(vals):
             cell = tbl.cell(i, j)
             cell.text = str(v)
             for p in cell.text_frame.paragraphs:
                 for r in p.runs:
-                    r.font.size = Pt(8)
+                    r.font.size = Pt(13)
 
 
 def export_pdf():
