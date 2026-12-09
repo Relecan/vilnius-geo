@@ -29,7 +29,7 @@ TITLE = "Where Is This?"   # slides are English-only; the Lithuanian name is "Ku
 GROUP = "Where Is This"
 OLD_BLUE, DARK_BLUE = b"3333B2", b"1E1E6E"   # template accent blue -> darker
 ENGLISH_NAME = {"Senamiestis": "Old Town", "Naujamiestis": "New Town"}  # others are proper names
-APP_URL = "https://vilnius-geo-wwec3bxy4xbformhcvrspa.streamlit.app"
+APP_URL = "https://vilniusguessr-txtgfaxxn2yl9fql8ijkaa.streamlit.app"
 GITHUB_URL = "https://github.com/Relecan/vilnius-geo"
 
 
