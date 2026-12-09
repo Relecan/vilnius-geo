@@ -25,7 +25,10 @@ OUT_PDF = C.DOCS / "Kur_cia_slides.pdf"
 
 MEMBERS = ["Arminas Žvinys", "Einaras Vitas", "Evita Ušinskaitė",
            "Gustė Atkočiūnaitė", "Tadas Stanaitis"]
-GROUP = "Kur čia"
+TITLE = "Where Is This?"   # slides are English-only; the Lithuanian name is "Kur čia?"
+GROUP = "Where Is This"
+OLD_BLUE, DARK_BLUE = b"3333B2", b"1E1E6E"   # template accent blue -> darker
+ENGLISH_NAME = {"Senamiestis": "Old Town", "Naujamiestis": "New Town"}  # others are proper names
 APP_URL = "https://vilnius-geo-wwec3bxy4xbformhcvrspa.streamlit.app"
 GITHUB_URL = "https://github.com/Relecan/vilnius-geo"
 
@@ -81,6 +84,53 @@ def move_slide(prs, old_index, new_index):
     xml_slides.insert(new_index, s)
 
 
+def en(district):
+    return ENGLISH_NAME.get(district, district)
+
+
+def darken_blue(prs):
+    """Swap the template's accent blue for a darker one in every theme part."""
+    for part in prs.part.package.iter_parts():
+        if str(part.partname).startswith("/ppt/theme/"):
+            part._blob = part.blob.replace(OLD_BLUE, DARK_BLUE)
+
+
+def make_district_map(classes):
+    """Map of Vilnius elderships: our 8 districts in blue with English labels, the rest grey."""
+    import geopandas as gpd
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    gdf = gpd.read_file(C.DATA / "districts.geojson")  # written by p1_boundaries.py
+    ours = gdf["short"].isin(classes)
+    fig, ax = plt.subplots(figsize=(6, 6))
+    gdf[~ours].plot(ax=ax, color="#E8E8E8", edgecolor="white", linewidth=0.8)
+    gdf[ours].plot(ax=ax, color="#" + DARK_BLUE.decode(), alpha=0.9,
+                   edgecolor="white", linewidth=0.8)
+    import matplotlib.patheffects as pe
+    nudge = {"Pašilaičiai": (-0.012, 0.006), "Fabijoniškės": (0.008, -0.004),  # (lon, lat)
+             "Naujamiestis": (-0.008, -0.003), "Senamiestis": (0.008, 0.001),
+             "Žvėrynas": (-0.004, -0.002), "Šnipiškės": (0.002, 0.002),
+             "Žirmūnai": (0.003, 0.004)}
+    outline = [pe.withStroke(linewidth=3, foreground="#1F1F3D")]  # readable on blue and grey
+    for _, row in gdf[ours].iterrows():
+        c = row.geometry.representative_point()
+        dx, dy = nudge.get(row["short"], (0, 0))
+        ax.annotate(en(row["short"]), (c.x + dx, c.y + dy), ha="center", va="center",
+                    fontsize=11, color="white", fontweight="bold", path_effects=outline)
+    x0, y0, x1, y1 = gdf[ours].total_bounds   # zoom to our districts so labels fit
+    pad = 0.01
+    ax.set_xlim(x0 - pad, x1 + pad)
+    ax.set_ylim(y0 - pad, y1 + pad)
+    ax.set_title("The 8 districts we cover", fontsize=14, color="#1F1F3D")
+    ax.set_axis_off()
+    fig.tight_layout()
+    out = C.RESULTS / "_slide_districts_map.png"
+    fig.savefig(out, dpi=150, transparent=True)
+    plt.close(fig)
+    return out
+
+
 def center_crop_to(img_path, ratio_w, ratio_h):
     img = Image.open(img_path).convert("RGB")
     w, h = img.size
@@ -109,6 +159,7 @@ def main():
     n_total = len(man)
 
     prs = Presentation(str(TEMPLATE))
+    darken_blue(prs)
 
     # Template order: 0 ReadMe, 1 Cover, 2 Models, 3 Results, 4 Demo.
     # Add the Problem slide FIRST (while all 5 parts exist) so it gets a unique
@@ -124,7 +175,7 @@ def main():
 
     # ---- Slide: The project (Cover) -------------------------------------
     title_sh = find(cover, "Text 1")
-    title_sh.text_frame.paragraphs[0].runs[0].text = "Kur čia?"
+    title_sh.text_frame.paragraphs[0].runs[0].text = TITLE
     for r in title_sh.text_frame.paragraphs[0].runs:
         r.font.size = Pt(54)
     # second "Text 1" is the sentence placeholder
@@ -136,7 +187,7 @@ def main():
     # pick a confident correct example from test set
     ex_name, ex_conf, ex_path = pick_example(classes, man)
     set_lines(find(cover, "Example input"), ["What goes in", "a Vilnius street photo"])
-    set_lines(find(cover, "Example output"), ["What comes out", f"{ex_name} — {ex_conf:.0%}"])
+    set_lines(find(cover, "Example output"), ["What comes out", f"{en(ex_name)} — {ex_conf:.0%}"])
     if ex_path is not None:
         banner = center_crop_to(ex_path, 2.8, 1.05)
         tmp = C.RESULTS / "_slide_example.jpg"
@@ -169,8 +220,8 @@ def main():
     tf = tb.text_frame
     tf.word_wrap = True
     bullets = [  # (label, text) — keep each to one short line; the talk adds the detail
-        ("Who", "district offices + residents"),
-        ("Why", "photos lose their GPS → sorted by hand"),
+        ("Who can use it?", "Everyone"),
+        ("Why?", "Location from just a photo"),
         ("Data", f"{n_total:,} photos · {len(classes)} districts · auto-labelled"),
     ]
     for i, (label, text) in enumerate(bullets):
@@ -181,10 +232,8 @@ def main():
         r = p.add_run(); r.text = text
         r.font.size = Pt(20)
     # district map image on the right
-    dmap = C.RESULTS / "districts_map.png"
-    if dmap.exists():
-        problem.shapes.add_picture(str(dmap), Inches(6.2), Inches(1.5),
-                                   height=Inches(3.4))
+    dmap = make_district_map(classes)
+    problem.shapes.add_picture(str(dmap), Inches(6.2), Inches(1.4), height=Inches(3.6))
 
     # ---- Slide: The Models ---------------------------------------------
     delete_shape(find(models, "Tip: delete this line"))
@@ -317,7 +366,7 @@ def add_failures_table(slide, failures, left, top, width, height):
     }
     for i, f in enumerate(failures, 1):
         vals = [cat_label.get(f["category"], f["category"]),
-                f["predicted"], f["correct"],
+                en(f["predicted"]), en(f["correct"]),
                 short_why.get(f["category"]) or f.get("short") or f["reason"][:40]]
         for j, v in enumerate(vals):
             cell = tbl.cell(i, j)
