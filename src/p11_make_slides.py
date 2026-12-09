@@ -189,44 +189,49 @@ def main():
     # ---- Slide: The Models ---------------------------------------------
     delete_shape(find(models, "Tip: delete this line"))
     if tfm:  # third card = the transformer
-        find(models, "Alternative specification heading").text_frame.paragraphs[0].runs[0].text =             "Transformer"
+        find(models, "Alternative specification heading").text_frame.paragraphs[0].runs[0].text = \
+            "What we changed"
         set_lines(find(models, "Alternative specification text"),
-                  ["Swin-T — used in the app",
-                   "Patches look at the whole photo",
-                   f"{tfm['train']['n_params']/1e6:.1f}M parameters"])
+                  ["Whole photo, 224×384 px",
+                   "New 8-district output layer",
+                   "Layer dropout 0.2 → 0.3"])
     else:
         for nm in ("Alternative specification card", "Alternative specification heading",
                    "Alternative specification text"):
             sh = find(models, nm)
             if sh:
                 delete_shape(sh)
+    # Baseline = the CNN (as the lecturer asked); our model = the Swin-T transformer.
     set_lines(find(models, "Baseline text"),
-              ["Logistic regression",
-               "The simple model to beat"])
-    n_params = metrics["cnn"]["train"]["n_params"]
-    find(models, "Our model heading").text_frame.paragraphs[0].runs[0].text = "CNN"
+              ["CNN: ConvNeXt-T",
+               "Classic approach to beat",
+               f"{metrics['cnn']['train']['n_params']/1e6:.1f}M parameters"])
     set_lines(find(models, "Our model text"),
-              ["ConvNeXt-T",
-               "Learns facades, roofs, windows",
-               f"{n_params/1e6:.1f}M parameters"])
+              ["Transformer: Swin-T",
+               "Patches look at the whole photo",
+               f"{metrics['transformer']['train']['n_params']/1e6:.1f}M parameters"])
     set_lines(find(models, "Step 1 text"),
               ["Split", "70 / 15 / 15 by map squares"])
     set_lines(find(models, "Step 2 text"),
-              ["Settings", "≤15 epochs, lr 1e-4 / 5e-5"])
+              ["Settings", "≤15 epochs · learning rate 0.0001 (CNN) / 0.00005 (transformer)"])
     set_lines(find(models, "Step 3 text"),
               ["Test", f"{n_test:,} photos, unseen streets"])
 
     # ---- Slide: Results and five failures ------------------------------
     delete_shape(find(results, "Tip: delete this line"))
+    cnn = metrics["cnn"]["test"]  # the baseline is the CNN
     find(results, "Baseline number").text_frame.paragraphs[0].runs[0].text = \
-        f"{base['test_top1']:.0%}"
+        f"{cnn['test_top1']:.0%}"
+    find(results, "Baseline label").text_frame.paragraphs[0].runs[0].text = \
+        f"Baseline CNN · top-3 {cnn['test_top3']:.0%}"  # fits the card on one line
     find(results, "Model number").text_frame.paragraphs[0].runs[0].text = \
         f"{main['test_top1']:.0%}"
-    find(results, "Model label").text_frame.paragraphs[0].runs[0].text =         "Our model (" + C.ARCH_NAME[app].split()[0] + ")"
-    cnn_top1 = metrics["cnn"]["test"]["test_top1"]
+    find(results, "Model label").text_frame.paragraphs[0].runs[0].text = \
+        f"{C.ARCH_NAME[app].split()[0]} · top-3 {main['test_top3']:.0%}"
+    gain = (main["test_top3"] - cnn["test_top3"]) * 100
     set_lines(find(results, "How the result was measured"),
-              [f"Accuracy on {n_test:,} test photos · CNN {cnn_top1:.0%}",
-               f"Worth it? Yes — top 3 is right {main['test_top3']:.0%} of the time"])
+              [f"Top-1 on {n_test:,} test photos · logistic regr. {base['test_top1']:.0%}",
+               f"Worth it? Top-1 is a tie; top 3 is +{gain:.0f} points better"])
     set_lines(find(results, "What the failures have in common"),
               ["Common thread: nothing in the photo tells the two districts apart."])
     # replace the placeholder card with a real table
